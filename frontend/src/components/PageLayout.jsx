@@ -18,7 +18,7 @@ import { useListReorder } from '../lib/use-list-reorder.js'
 import { reportCard, cardLive, liveVersion, subscribeLive } from '../lib/card-live.js'
 import Icon from './Icon.jsx'
 import { Button, Segmented, Switch } from './ui.jsx'
-import { PAGES, GROUP_LABELS, STATS_LINKS, groupOf, linkShown, setLinkShown, arrange, cardState, orderedCards, setCardState, moveCard, placeCard, resetLayout, isCustom, dismissedNote } from '../lib/page-layout.js'
+import { PAGES, GROUP_LABELS, visibleStatsLinks, groupOf, linkShown, setLinkShown, arrange, cardState, orderedCards, setCardState, moveCard, placeCard, resetLayout, isCustom, dismissedNote } from '../lib/page-layout.js'
 
 const labelOf = (page, id) => t(PAGES[page].find(c => c.id === id).label)
 
@@ -110,7 +110,7 @@ function LayoutGroup({ page, group, cards, S, update }) {
 
 /** The rows of Stats' More list, each with its own switch (owner 2026-11-24). */
 function LinkSwitches({ S, update }) {
-  const rows = STATS_LINKS.filter(l => !l.needs || isOn(S, l.needs))
+  const rows = visibleStatsLinks(S)
   return <div className="lay-subs" data-lay-links>
     {rows.map(l => <label key={l.id} className="lay-sub" data-lay-link={l.id}>
       <span>{t(l.label)}</span>

@@ -55,6 +55,7 @@ import { tappable } from '../lib/use-sheet-keyboard.js'
 import { isWarmupRow } from '../lib/workout-model.js'
 import { exView, exUnitOf, shownWeight } from '../lib/ex-unit.js'
 import { isOn } from '../lib/modules.js'
+import { featureOn } from '../lib/brand.js'
 import { activityStimuli } from '../lib/activities.js'
 import { isoRun } from '../lib/bidi.js'
 
@@ -914,7 +915,7 @@ export default function Stats() {
   // Each row can be switched off in Customize, and the whole list hidden there (lib/page-layout.js).
   const keep = id => linkShown(S, id)
   const linkRows = [
-    keep('measurements') && bodyOn && <Row key="m" title={t('Body measurements')} accessory="chevron" tour="stats-measure" className="stats-link"
+    keep('measurements') && bodyOn && featureOn('measurements') && <Row key="m" title={t('Body measurements')} accessory="chevron" tour="stats-measure" className="stats-link"
       value={(S.measurements || []).length ? fmtDate(S.measurements[S.measurements.length - 1].d, true) : null}
       onClick={() => nav('/measurements')} />,
     // Also before the first workout wherever a photo can be filed under a day: else the gallery,

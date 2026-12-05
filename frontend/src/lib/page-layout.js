@@ -14,6 +14,7 @@
 
 import { recapPeriod } from './recap-period.ts'
 import { isOn } from './modules.js'
+import { featureOn } from './brand.js'
 
 export const PAGES = {
   home: [
@@ -61,6 +62,8 @@ export const STATS_LINKS = [
   { id: 'year', label: 'Your year', needs: 'motivation' },
 ]
 const linksOff = S => list(S?.statsLinksOff)
+/** The rows of the More list this profile can have: its modules on, and DRIVEN's features (lib/brand.js). */
+export const visibleStatsLinks = S => STATS_LINKS.filter(l => (!l.needs || isOn(S, l.needs)) && featureOn(l.id))
 /** Whether a row of the More list is kept. */
 export const linkShown = (S, id) => !linksOff(S).includes(id)
 /** Keeps or drops a row of the More list. Mutates the draft `s`. */

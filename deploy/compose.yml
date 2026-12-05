@@ -1,0 +1,40 @@
+# DRIVEN on a small cloud server: the app built from this repository, with Caddy in front
+# for HTTPS. Used together with the main file; install.sh puts this in .env so a plain
+# `docker compose up -d` in /opt/driven picks both up:
+#
+#   COMPOSE_FILE=docker-compose.yml:deploy/compose.yml
+#
+# Paths below are relative to the repository root (the first compose file's folder).
+
+name: driven
+
+services:
+  api:
+    # Built from this repository (install.sh and `driven update` pass --build), never pulled:
+    # the upstream images are plain openGym. A local name, so there is nothing to pull.
+    image: driven-api:local
+
+  web:
+    image: driven-web:local
+    # Only Caddy talks to the web container. WEB_PORT in .env is 127.0.0.1:8080, so the
+    # plain-http port answers on the server itself (handy for checks) and nowhere else.
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - web
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      - DOMAIN=${DOMAIN:?set DOMAIN in .env}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data        # the HTTPS certificates, kept across restarts
+      - caddy_config:/config
+
+volumes:
+  caddy_data:
+  caddy_config:

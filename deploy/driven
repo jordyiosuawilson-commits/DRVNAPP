@@ -1,0 +1,109 @@
+#!/usr/bin/env bash
+# Day-to-day commands for a DRIVEN server. install.sh links this to /usr/local/bin/driven.
+#
+#   driven status     is it up, and is HTTPS answering
+#   driven lock       invite-only: nobody new gets in without a code from you
+#   driven unlock     open sign-up again (only while setting up)
+#   driven update     pull the latest DRIVEN from GitHub and rebuild
+#   driven backup     copy everyone's data to /opt/driven-backups (keeps the last 14)
+#   driven restore F  put a backup back (stops the app while it does)
+#   driven logs       follow the logs (Ctrl+C to stop)
+#   driven restart    restart everything
+set -euo pipefail
+
+DIR="${DRIVEN_DIR:-/opt/driven}"
+BACKUPS="${DRIVEN_BACKUPS:-/opt/driven-backups}"
+KEEP="${DRIVEN_KEEP:-14}"
+
+cd "$DIR" 2>/dev/null || { echo "No DRIVEN install in $DIR. Run deploy/install.sh first." >&2; exit 1; }
+[ -f .env ] || { echo "$DIR/.env is missing. Run deploy/install.sh first." >&2; exit 1; }
+
+get_env() { sed -n "s/^$1=//p" .env | tail -1; }
+
+# Set KEY=VALUE in .env: replace the line if it is there, add it if not.
+set_env() {
+  local key="$1" value="$2"
+  if grep -q "^$key=" .env; then
+    local tmp; tmp="$(mktemp)"
+    awk -v k="$key" -v v="$value" 'BEGIN{FS=OFS="="} $1==k{print k"="v; next} {print}' .env > "$tmp"
+    cat "$tmp" > .env && rm -f "$tmp"
+  else
+    printf '%s=%s\n' "$key" "$value" >> .env
+  fi
+}
+
+need_root() { [ "$(id -u)" = 0 ] || { echo "Run it with sudo: sudo driven $*" >&2; exit 1; }; }
+
+health() {
+  local domain; domain="$(get_env DOMAIN)"
+  if curl -fsS --max-time 10 "https://$domain/api/health" >/dev/null 2>&1; then
+    echo "https://$domain is up."
+  elif curl -fsS --max-time 5 "http://127.0.0.1:8080/api/health" >/dev/null 2>&1; then
+    echo "The app is running, but https://$domain does not answer yet."
+    echo "Check the domain's A record points at this server, then wait a minute for the certificate."
+    return 1
+  else
+    echo "The app is not answering yet. 'driven logs' shows why."
+    return 1
+  fi
+}
+
+cmd="${1:-help}"; shift || true
+case "$cmd" in
+  status)
+    docker compose ps
+    echo
+    health
+    if [ "$(get_env INVITE_ONLY)" = 1 ]; then echo "Sign-up: invite only."; else echo "Sign-up: OPEN. Create your coach account, then run: sudo driven lock"; fi
+    ;;
+  lock)
+    need_root lock
+    set_env INVITE_ONLY 1
+    docker compose up -d
+    echo "Locked. New people need an invite code from you (Settings > Admin dashboard > Invites)."
+    ;;
+  unlock)
+    need_root unlock
+    set_env INVITE_ONLY 0
+    docker compose up -d
+    echo "Sign-up is OPEN: anyone with the address can make a profile. Run 'sudo driven lock' when you are done."
+    ;;
+  update)
+    need_root update
+    "$0" backup
+    git pull --ff-only
+    docker compose up -d --build --remove-orphans
+    docker image prune -f >/dev/null
+    health || true
+    ;;
+  backup)
+    need_root backup
+    mkdir -p "$BACKUPS"
+    chmod 700 "$BACKUPS"
+    file="$BACKUPS/driven-$(date +%Y%m%d-%H%M%S).tar.gz"
+    tar czf "$file" data .env
+    chmod 600 "$file"
+    ls -1t "$BACKUPS"/driven-*.tar.gz | tail -n +"$((KEEP + 1))" | xargs -r rm -f
+    echo "Saved $file"
+    ;;
+  restore)
+    need_root restore
+    file="${1:-}"
+    [ -f "$file" ] || { echo "Usage: sudo driven restore /opt/driven-backups/driven-YYYYMMDD-HHMMSS.tar.gz" >&2; exit 1; }
+    docker compose stop api web
+    mv data "data.before-restore.$(date +%s)"
+    tar xzf "$file" data
+    docker compose up -d
+    echo "Restored from $file (the data it replaced is in $DIR/data.before-restore.*)."
+    ;;
+  logs)
+    docker compose logs -f --tail=100 "$@"
+    ;;
+  restart)
+    need_root restart
+    docker compose restart
+    ;;
+  help|-h|--help|*)
+    sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'
+    ;;
+esac

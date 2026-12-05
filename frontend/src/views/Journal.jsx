@@ -14,6 +14,7 @@ import { gymsOf, gymLabel, activeGym } from '../lib/gym-inventory.js'
 import { RECOVERY_ICON } from '../lib/recovery-sessions.js'
 import { DAY_NOTE_ICON } from '../lib/day-notes.js'
 import { copyText } from '../lib/clipboard.js'
+import { featureOn } from '../lib/brand.js'
 import Icon from '../components/Icon.jsx'
 import EmptyState from '../components/EmptyState.jsx'
 import DateField from '../components/DateField.jsx'
@@ -85,7 +86,7 @@ function NoteView({ n, close }) {
   const actions = [
     w && { icon: 'history', label: t('Open the workout'), onClick: go(() => workoutDetailSheet(w)) },
     n.exId && { icon: 'chartLine', label: t('Exercise history'), onClick: go(() => exerciseHistorySheet(n.exId)) },
-    n.kind === 'body' && { icon: 'ruler', label: t('Open measurements'), onClick: go(() => nav('/measurements')) },
+    n.kind === 'body' && featureOn('measurements') && { icon: 'ruler', label: t('Open measurements'), onClick: go(() => nav('/measurements')) },
     n.kind === 'recovery' && { icon: 'pencil', label: t('Edit'), onClick: go(() => recoverySheet({ id: n.rid })) },
     n.kind === 'day' && { icon: 'pencil', label: t('Edit'), onClick: go(() => dayNoteSheet(n.d)) },
     n.kind === 'tip' && { icon: 'list', label: t('Open the routine'), onClick: go(() => nav('/plan/r/' + n.routineId)) },

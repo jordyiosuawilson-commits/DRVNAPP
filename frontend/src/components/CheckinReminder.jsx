@@ -6,6 +6,7 @@ import { MOBILE, syncReminder } from '../lib/mobile.js'
 import { enabledMeasurementFields, BP_KEY } from '../lib/measurements.js'
 import { reminderOf, withReminder, checkinLabel, EVERY_CHOICES } from '../lib/checkin-reminder.js'
 import { isOn } from '../lib/modules.js'
+import { featureOn } from '../lib/brand.js'
 import { Button, Row, Section, SelectRow, Switch } from './ui.jsx'
 
 // Check-in reminders (lib/checkin-reminder.js): one interval per thing you track, one time of day,
@@ -18,7 +19,7 @@ const zone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZo
 export function reminderKeys(S) {
   const keys = []
   if (isOn(S, 'body')) keys.push('weight')
-  for (const f of enabledMeasurementFields(S)) {
+  for (const f of featureOn('measurements') ? enabledMeasurementFields(S) : []) {
     if (f.pair) { if (!keys.includes(BP_KEY)) keys.push(BP_KEY); continue }
     keys.push(f.key)
   }

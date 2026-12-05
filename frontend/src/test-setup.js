@@ -29,3 +29,7 @@ export function ensureWebStorage(g = globalThis) {
 }
 
 ensureWebStorage()
+
+// DRIVEN switches some openGym features off (lib/brand.js). The suite was written for all of
+// them, so it runs with everything on; lib/brand.test.js checks DRIVEN's own defaults.
+globalThis.__DRIVEN_ALL_FEATURES__ = true

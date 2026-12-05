@@ -31,8 +31,19 @@ and keeps everything on the device it is opened on. GitHub Pages serves the `gh-
 every push to `main` that changes the app rebuilds it there (`.github/workflows/pages.yml`). To
 rebuild by hand: Actions, "Deploy the DRIVEN trial to GitHub Pages", Run workflow.
 
-For member accounts and syncing between devices, run the full app with a server:
-`cp .env.example .env && docker compose up -d --build` (see `docs/SELF_HOSTING.md`).
+## The real app, on your own server
+
+Accounts, sync between devices, you as coach and your clients: [deploy/README.md](deploy/README.md)
+walks through it, from buying a domain to the first client. On a fresh Ubuntu server it is one line:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/jordyiosuawilson-commits/DRVNAPP/main/deploy/install.sh | sudo bash
+```
+
+## What DRIVEN leaves out
+
+Body measurements (tape-measure check-ins) are switched off; body weight and progress photos
+stay. The switches are in `frontend/src/lib/brand.js`.
 
 ## Built on openGym
 
