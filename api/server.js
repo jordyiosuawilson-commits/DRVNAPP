@@ -52,6 +52,7 @@ import { trainerRoutes } from './trainers/routes.js';
 import { dashboardRoutes } from './trainers/dashboard-routes.js';
 import { createNotify, trainerPush } from './trainers/notify.js';
 import { createChatStore, chatRoutes } from './trainers/chat.js';
+import { createClubStore, clubRoutes } from './club.js';
 import { OrgError } from './trainers/org-store.js';
 import { nutritionSourceFrom } from './sources/nutrition.js';
 import { createPermissions } from './permissions.js';
@@ -1632,6 +1633,8 @@ function removeAccount(u) {
   } catch (e) { console.error('org: could not remove', u.id, e.message); }
   // DRIVEN: every coach-client thread they were in.
   try { chatStore.removeUser(u.id); } catch (e) { console.error('chat: could not remove threads of', u.id, e.message); }
+  // DRIVEN: their club results and leaderboard choice.
+  try { clubStore.removeUser(u.id); } catch (e) { console.error('club: could not remove results of', u.id, e.message); }
   // What they shared with the server stops being shared; copies others took stay theirs.
   try { library.removeUser(u.id); } catch (e) { console.error('library: could not withdraw items of', u.id, e.message); }
   saveDb();
@@ -2397,6 +2400,8 @@ const trainerRolesOf = uid => {
 };
 // DRIVEN: coach and client messages (trainers/chat.js), one thread per active trainer connection.
 const chatStore = createChatStore({ dir: path.join(DATA, 'chat') });
+// DRIVEN: club programming (club.js), the gym's program and its leaderboard.
+const clubStore = createClubStore({ dir: path.join(DATA, 'club') });
 const trainerApi = trainerRoutes({
   json, readBody, readSession, requireAdmin, isAdmin, audit, origin: ORIGIN,
   userById: id => db.users.find(u => u.id === id) || null,
@@ -3660,6 +3665,10 @@ const routes = {
     userById: id => db.users.find(u => u.id === id) || null,
     pushTo: (uid, p) => sendPush(uid, p),
     copy: (uid, name, text) => trainerPush(readStateCached(uid)?.lang || 'en', 'message', [name], text)
+  }),
+  ...clubRoutes({
+    json, readBody, readSession, org, budgets, on: () => TRAINERS, store: clubStore,
+    userById: id => db.users.find(u => u.id === id) || null,
   }),
   ...dashboardRoutes({
     json, readBody, audit, origin: ORIGIN, userById: id => db.users.find(u => u.id === id) || null,

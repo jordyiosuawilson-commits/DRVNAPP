@@ -1,0 +1,180 @@
+/* DRIVEN: club programming (club.js), what is kept of a day and a result, the store, and end to
+   end against the real server.js: the gym lead writes a day (a draft first), members see it once
+   published, log results at a scaling level, and the leaderboard shows only what each chose to
+   make public, while the coach sees everything. A benchmark brings back your earlier results. */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { boundPort } from './helpers.mjs';
+import { cleanDay, cleanScore, createClubStore } from '../club.js';
+
+const API = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const SECRET = crypto.randomBytes(32).toString('hex');
+const mint = uid => {
+  const payload = `${uid}:${Date.now() + 86400000}:0`;
+  return payload + '.' + crypto.createHmac('sha256', SECRET).update(payload).digest('base64url');
+};
+const USERS = [
+  { id: 'u_admin', name: 'Jordy', admin: true, owner: true },
+  { id: 'u_kai', name: 'Kai' },
+  { id: 'u_mia', name: 'Mia' },
+  { id: 'u_tim', name: 'Tim' },
+];
+const iso = d => d.toISOString().slice(0, 10);
+const today = iso(new Date());
+const daysAgo = n => iso(new Date(Date.now() - n * 86400000));
+
+const FRAN_LIKE = {
+  title: 'Heavy Friday',
+  warmup: '3 rounds: 10 air squats, 10 PVC pass-throughs, 200 m row',
+  strength: { lifts: [{ ex: '0043', name: 'Back squat', rows: [{ sets: 5, reps: 3, pct: 80 }, { sets: 1, reps: 1, pct: 90 }] }], note: 'Rest 2 min' },
+  wod: { name: 'Twenty-One', benchmark: true, format: 'fortime', min: 10, score: 'time',
+    levels: { rxplus: '21-15-9 thrusters 50/35 kg, chest-to-bar pull-ups', rx: '21-15-9 thrusters 43/30 kg, pull-ups', int: '21-15-9 thrusters 35/25 kg, jumping pull-ups', sc: '15-12-9 thrusters 20/15 kg, ring rows' } },
+  accessory: '3 × 12 GHD sit-ups',
+};
+
+test('what is kept of a day', () => {
+  assert.equal(cleanDay({}), null);
+  assert.equal(cleanDay({ wod: { levels: {} } }), null);
+  const d = cleanDay({ ...FRAN_LIKE, published: false, extra: 'x', wod: { ...FRAN_LIKE.wod, format: 'nope', team: 2, levels: { ...FRAN_LIKE.wod.levels, rxx: 'no' } } });
+  assert.equal(d.published, false);
+  assert.equal(d.extra, undefined);
+  assert.equal(d.wod.format, 'other');
+  assert.equal(d.wod.team, 2);
+  assert.deepEqual(Object.keys(d.wod.levels), ['rxplus', 'rx', 'int', 'sc']);
+  assert.deepEqual(d.strength.lifts[0].rows, [{ sets: 5, reps: 3, pct: 80 }, { sets: 1, reps: 1, pct: 90 }]);
+  // A lift needs an exercise or a name; a silly percentage is dropped, not clamped.
+  assert.deepEqual(cleanDay({ strength: { lifts: [{}, { name: 'Clean', rows: [{ sets: 3, reps: 2, pct: 900 }] }] } }).strength.lifts, [{ name: 'Clean', rows: [{ sets: 3, reps: 2 }] }]);
+  assert.equal(cleanDay({ warmup: 'Jog' }).published, true);
+});
+
+test('what is kept of a result, by the way the WOD is scored', () => {
+  const wod = s => ({ score: s, team: 0 });
+  assert.deepEqual(cleanScore({ level: 'rx', result: { sec: 245 } }, wod('time')), { level: 'rx', result: { sec: 245 }, public: true });
+  assert.deepEqual(cleanScore({ level: 'sc', result: { capped: true, reps: 81 }, public: false }, wod('time')).result, { capped: true, reps: 81 });
+  assert.deepEqual(cleanScore({ result: { rounds: 7, reps: 12 } }, wod('rounds')).result, { rounds: 7, reps: 12 });
+  assert.equal(cleanScore({ result: { rounds: 0, reps: 0 } }, wod('rounds')), null);
+  assert.deepEqual(cleanScore({ result: { kg: 102.5 } }, wod('load')).result, { kg: 102.5 });
+  assert.deepEqual(cleanScore({ result: {} }, wod('none')).result, { done: true });
+  assert.equal(cleanScore({ level: 'elite', result: { reps: 40 } }, wod('reps')).level, 'rx');
+  // Team names only for a team WOD.
+  assert.equal(cleanScore({ result: { sec: 300 }, team: 'with Mia' }, wod('time')).team, undefined);
+  assert.equal(cleanScore({ result: { sec: 300 }, team: 'with Mia' }, { score: 'time', team: 2 }).team, 'with Mia');
+});
+
+test('the store: days, results by month, and a deleted account', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'club-'));
+  try {
+    const s = createClubStore({ dir });
+    s.setDay('g1', '2026-11-30', cleanDay(FRAN_LIKE), 'u_admin');
+    s.setDay('g1', '2026-12-04', cleanDay(FRAN_LIKE), 'u_admin');
+    s.setDay('g1', '2026-12-05', cleanDay({ warmup: 'Jog' }), 'u_admin');
+    assert.deepEqual(s.days('g1', '2026-12-01', '2026-12-31').map(d => d.d), ['2026-12-04', '2026-12-05']);
+    assert.deepEqual(s.benchmarkDays('g1', ' twenty-one '), ['2026-11-30', '2026-12-04']);
+    s.setScore('g1', '2026-11-30', 'u_kai', { level: 'rx', result: { sec: 300 }, public: true });
+    s.setScore('g1', '2026-12-04', 'u_kai', { level: 'rx', result: { sec: 280 }, public: true });
+    s.setScore('g1', '2026-12-04', 'u_mia', { level: 'int', result: { sec: 260 }, public: false });
+    s.setPref('g1', 'u_kai', { public: false });
+    assert.ok(fs.existsSync(path.join(dir, 'g1', 'scores-2026-11.json')));
+    s.removeUser('u_kai');
+    const again = createClubStore({ dir });
+    assert.deepEqual(Object.keys(again.scores('g1', '2026-12-04')), ['u_mia']);
+    assert.deepEqual(again.scores('g1', '2026-11-30'), {});
+    assert.equal(again.pref('g1', 'u_kai'), null);
+    s.setDay('g1', '2026-12-05', null);
+    assert.equal(createClubStore({ dir }).day('g1', '2026-12-05'), null);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+async function start(t) {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gym-club-'));
+  fs.writeFileSync(path.join(dataDir, 'secret'), SECRET, { mode: 0o600 });
+  fs.writeFileSync(path.join(dataDir, 'db.json'), JSON.stringify({ users: USERS.map(u => ({ ...u, created: new Date().toISOString() })), creds: [], subs: [], invites: [] }));
+  const child = spawn(process.execPath, ['server.js'], {
+    cwd: API, stdio: ['ignore', 'pipe', 'pipe'],
+    env: { ...process.env, PORT: '0', DATA_DIR: dataDir, ORIGIN: 'http://localhost:8080', RP_ID: 'localhost', TRAINERS: 'on' }
+  });
+  const h = { log: '' };
+  child.stdout.on('data', d => h.log += d);
+  child.stderr.on('data', d => h.log += d);
+  t.after(() => { child.kill('SIGKILL'); fs.rmSync(dataDir, { recursive: true, force: true }); });
+  const port = await boundPort(child, () => h.log);
+  h.call = async (who, method, p, body) => {
+    const r = await fetch(`http://127.0.0.1:${port}${p}`, {
+      method, headers: { 'Content-Type': 'application/json', ...(who ? { Cookie: `gymsid=${mint(who)}` } : {}) },
+      ...(body ? { body: JSON.stringify(body) } : {})
+    });
+    return { status: r.status, body: await r.json().catch(() => null) };
+  };
+  return h;
+}
+
+test('the club: a coach programs, members log, the leaderboard keeps private results private', async t => {
+  const { call } = await start(t);
+  // Jordy opens the Pro Club as its lead; Kai and Mia join with the gym code, Tim does not.
+  const gym = (await call('u_admin', 'POST', '/api/admin/gyms/new', { name: 'DRIVEN Pro Club' })).body.gym;
+  assert.equal((await call('u_admin', 'POST', '/api/admin/gyms/staff', { gymId: gym.id, userId: 'u_admin', role: 'lead', on: true })).status, 200);
+  const { code } = (await call('u_admin', 'POST', '/api/gym/code', { gymId: gym.id })).body;
+  for (const who of ['u_kai', 'u_mia']) {
+    const pv = (await call(who, 'POST', '/api/sharing/code', { code })).body;
+    assert.equal((await call(who, 'POST', '/api/sharing/connect', { code, consent: pv.consent, lang: 'en' })).status, 200);
+  }
+  const clubs = (await call('u_kai', 'GET', `/api/club?today=${today}`)).body.clubs;
+  assert.deepEqual(clubs.map(c => [c.gym.name, c.role, c.today]), [['DRIVEN Pro Club', 'member', null]]);
+  assert.equal((await call('u_admin', 'GET', `/api/club?today=${today}`)).body.clubs[0].role, 'coach');
+  assert.deepEqual((await call('u_tim', 'GET', '/api/club')).body.clubs, []);
+
+  // Only a coach writes; a draft is the coach's alone.
+  assert.equal((await call('u_kai', 'POST', '/api/club/day', { gym: gym.id, d: today, day: FRAN_LIKE })).status, 404);
+  assert.equal((await call('u_admin', 'POST', '/api/club/day', { gym: gym.id, d: today, day: { ...FRAN_LIKE, published: false } })).status, 200);
+  assert.equal((await call('u_kai', 'GET', `/api/club?today=${today}`)).body.clubs[0].today, null);
+  assert.equal((await call('u_admin', 'GET', `/api/club?today=${today}`)).body.clubs[0].today.wod.name, 'Twenty-One');
+  assert.equal((await call('u_kai', 'POST', '/api/club/score', { gym: gym.id, d: today, today, result: { sec: 300 } })).status, 404);
+
+  // Published, and the same benchmark a week ago, when Kai did it in 5:20.
+  assert.equal((await call('u_admin', 'POST', '/api/club/day', { gym: gym.id, d: today, day: FRAN_LIKE })).status, 200);
+  assert.equal((await call('u_admin', 'POST', '/api/club/day', { gym: gym.id, d: daysAgo(7), day: FRAN_LIKE })).status, 200);
+  // A day far ahead stays the coach's until the night before.
+  assert.equal((await call('u_admin', 'POST', '/api/club/day', { gym: gym.id, d: iso(new Date(Date.now() + 3 * 86400000)), day: { warmup: 'Secret' } })).status, 200);
+  const range = `from=${daysAgo(10)}&to=${iso(new Date(Date.now() + 5 * 86400000))}&today=${today}`;
+  assert.deepEqual((await call('u_kai', 'GET', `/api/club/days?gym=${gym.id}&${range}`)).body.days.map(d => d.d), [daysAgo(7), today]);
+  assert.equal((await call('u_admin', 'GET', `/api/club/days?gym=${gym.id}&${range}`)).body.days.length, 3);
+  assert.equal((await call('u_kai', 'GET', `/api/club/days?gym=${gym.id}&from=2026-01-01&to=2026-12-31`)).status, 400);
+  assert.equal((await call('u_tim', 'GET', `/api/club/days?gym=${gym.id}&${range}`)).status, 404);
+
+  assert.equal((await call('u_kai', 'POST', '/api/club/score', { gym: gym.id, d: daysAgo(7), today, level: 'rx', result: { sec: 320 } })).status, 200);
+  // Today: Kai public at Rx, Mia keeps hers private.
+  let r = await call('u_kai', 'POST', '/api/club/score', { gym: gym.id, d: today, today, level: 'rx', result: { sec: 290 }, note: 'Unbroken thrusters' });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.score.public, true);
+  r = await call('u_mia', 'POST', '/api/club/score', { gym: gym.id, d: today, today, level: 'int', result: { capped: true, reps: 80 }, public: false });
+  assert.equal(r.body.score.public, false);
+  assert.equal((await call('u_mia', 'GET', `/api/club?today=${today}`)).body.clubs[0].public, false);
+  assert.equal((await call('u_kai', 'POST', '/api/club/score', { gym: gym.id, d: today, today, result: {} })).status, 400);
+
+  const kai = (await call('u_kai', 'GET', `/api/club/scores?gym=${gym.id}&d=${today}&today=${today}`)).body;
+  assert.deepEqual(kai.scores.map(s => s.who.name), ['Kai']);
+  assert.deepEqual(kai.history, [{ d: daysAgo(7), level: 'rx', result: { sec: 320 } }]);
+  // Looking back at last week's Fran, today's later try is not its "best before".
+  assert.deepEqual((await call('u_kai', 'GET', `/api/club/scores?gym=${gym.id}&d=${daysAgo(7)}&today=${today}`)).body.history, []);
+  const mia = (await call('u_mia', 'GET', `/api/club/scores?gym=${gym.id}&d=${today}&today=${today}`)).body;
+  assert.deepEqual(mia.scores.map(s => [s.who.name, s.mine]).sort(), [['Kai', false], ['Mia', true]]);
+  const coach = (await call('u_admin', 'GET', `/api/club/scores?gym=${gym.id}&d=${today}&today=${today}`)).body;
+  assert.deepEqual(coach.scores.map(s => s.who.name).sort(), ['Kai', 'Mia']);
+  assert.equal((await call('u_tim', 'GET', `/api/club/scores?gym=${gym.id}&d=${today}`)).status, 404);
+
+  // Taken back, and gone.
+  assert.equal((await call('u_kai', 'POST', '/api/club/score/delete', { gym: gym.id, d: today })).status, 200);
+  assert.deepEqual((await call('u_admin', 'GET', `/api/club/scores?gym=${gym.id}&d=${today}&today=${today}`)).body.scores.map(s => s.who.name), ['Mia']);
+
+  // Mia leaves the club: her result is not shown any more, and the club is gone from her list.
+  assert.equal((await call('u_mia', 'POST', '/api/sharing/leave', { gymId: gym.id })).status, 200);
+  assert.deepEqual((await call('u_admin', 'GET', `/api/club/scores?gym=${gym.id}&d=${today}&today=${today}`)).body.scores, []);
+  assert.deepEqual((await call('u_mia', 'GET', '/api/club')).body.clubs, []);
+  assert.equal((await call(null, 'GET', '/api/club')).status, 401);
+});

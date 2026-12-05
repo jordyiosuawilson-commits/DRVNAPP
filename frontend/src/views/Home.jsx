@@ -42,6 +42,7 @@ import { isOn } from '../lib/modules.js'
 import { Arranged, CustomizeLink } from '../components/PageLayout.jsx'
 import CoachCheckinCard from '../components/CoachCheckinCard.jsx'
 import CoachChatCard from '../components/CoachChatCard.jsx'
+import ClubCard from '../components/ClubCard.jsx'
 
 // Home = what to do now + a quick glance. Deep charts & history live in Stats.
 export default function Home() {
@@ -250,6 +251,8 @@ export default function Home() {
       <SeasonDeco spot="home-hero" />
     </div>
 
+    {/* DRIVEN: today's session at your club (components/ClubCard.jsx). */}
+    <ClubCard />
     {/* DRIVEN: today's check-in for the coach, rest days included (components/CoachCheckinCard.jsx). */}
     <CoachCheckinCard S={S} />
     {/* DRIVEN: coach and client messages, once there is someone to write to (components/CoachChatCard.jsx). */}

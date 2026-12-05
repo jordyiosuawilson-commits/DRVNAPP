@@ -1,0 +1,335 @@
+/* DRIVEN: club programming. A gym's coaches write the day's session (warm-up, strength at a
+ * percentage of each athlete's 1RM, the WOD, accessory work) and the gym's members follow it, log
+ * their result at a scaling level, and see the day's leaderboard.
+ *
+ * Who is who, from org.json (trainers/org-store.js): the gym's leads and trainers are its coaches,
+ * its members are the people who joined it with a gym code. A coach writes and sees everything; a
+ * member sees the published days and the results others made public, plus their own. The club
+ * leaderboard is the only place a result is shown to other members, and only when its owner chose
+ * it: a 1:1 client's training stays between them and their coach (docs/TRAINERS.md).
+ *
+ * Storage: DATA_DIR/club/<gymId>/program.json  { v, days: { 'YYYY-MM-DD': day } }
+ *          DATA_DIR/club/<gymId>/scores-YYYY-MM.json  { v, days: { 'YYYY-MM-DD': { <uid>: score } } }
+ *          DATA_DIR/club/<gymId>/prefs.json    { v, users: { <uid>: { public } } }
+ * written temp-then-rename like every file here. A deleted account takes its results along.
+ *
+ *   createClubStore({ dir })   the files
+ *   cleanDay(v), cleanScore(v, wod)   what is kept of what the app sends
+ *   clubRoutes({ ... })        GET /api/club, GET /api/club/days, POST /api/club/day,
+ *                              GET /api/club/scores, POST /api/club/score, POST /api/club/score/delete
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { atomicWrite } from './durable.js';
+
+const safe = v => String(v).replace(/[^a-zA-Z0-9_-]/g, '');
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+const isISO = v => typeof v === 'string' && ISO.test(v) && !Number.isNaN(Date.parse(v));
+const DAY_MS = 86400000;
+
+export const FORMATS = ['fortime', 'amrap', 'emom', 'tabata', 'intervals', 'other'];
+export const SCORE_TYPES = ['time', 'rounds', 'load', 'reps', 'none'];
+export const LEVELS = ['rxplus', 'rx', 'int', 'sc'];
+const TEXT = { title: 80, name: 80, text: 2000, note: 200, team: 80 };
+const MAX_LIFTS = 4, MAX_ROWS = 8;
+
+const str = (v, max) => (typeof v === 'string' ? v.replace(/\r\n?/g, '\n').trim().slice(0, max) : '');
+const int = (v, lo, hi) => { const n = Math.round(Number(v)); return Number.isFinite(n) && n >= lo && n <= hi ? n : null; };
+const num = (v, lo, hi) => { const n = Number(v); return Number.isFinite(n) && n >= lo && n <= hi ? Math.round(n * 100) / 100 : null; };
+
+/** A strength lift: the exercise and its rows of sets × reps at a percentage of the 1RM. */
+function cleanLift(v) {
+  if (!v || typeof v !== 'object') return null;
+  const ex = typeof v.ex === 'string' && /^[a-zA-Z0-9_-]{1,40}$/.test(v.ex) ? v.ex : null;
+  const name = str(v.name, TEXT.name);
+  if (!ex && !name) return null;
+  const rows = (Array.isArray(v.rows) ? v.rows : []).slice(0, MAX_ROWS).map(r => ({
+    sets: int(r?.sets, 1, 20) ?? 1,
+    reps: int(r?.reps, 1, 100) ?? 1,
+    ...(num(r?.pct, 1, 150) != null ? { pct: num(r.pct, 1, 150) } : {}),
+  }));
+  return { ...(ex ? { ex } : {}), ...(name ? { name } : {}), rows };
+}
+
+/** The WOD: its format and clock, how it is scored, and what each scaling level does. */
+function cleanWod(v) {
+  if (!v || typeof v !== 'object') return null;
+  const levels = {};
+  for (const l of LEVELS) { const s = str(v.levels?.[l], TEXT.text); if (s) levels[l] = s; }
+  const name = str(v.name, TEXT.name);
+  if (!levels.rx && !name) return null;
+  const format = FORMATS.includes(v.format) ? v.format : 'other';
+  const out = { format, score: SCORE_TYPES.includes(v.score) ? v.score : 'none', levels };
+  if (name) out.name = name;
+  if (v.benchmark === true && name) out.benchmark = true;
+  const team = int(v.team, 1, 6);
+  if (team && team > 1) out.team = team;
+  // Minutes: the time cap of a For Time, the length of an AMRAP or an EMOM.
+  const min = num(v.min, 0.5, 180);
+  if (min != null) out.min = min;
+  if (format === 'emom') { const every = int(v.every, 10, 600); if (every) out.every = every; }
+  if (format === 'tabata' || format === 'intervals') {
+    const work = int(v.work, 5, 600), rest = int(v.rest, 0, 600), rounds = int(v.rounds, 1, 100);
+    if (work) out.work = work;
+    if (rest != null) out.rest = rest;
+    if (rounds) out.rounds = rounds;
+  }
+  return out;
+}
+
+/** A programmed day, as stored. null when there is nothing in it. */
+export function cleanDay(v) {
+  if (!v || typeof v !== 'object') return null;
+  const out = {};
+  const title = str(v.title, TEXT.title);
+  if (title) out.title = title;
+  const warmup = str(v.warmup, TEXT.text);
+  if (warmup) out.warmup = warmup;
+  const lifts = (Array.isArray(v.strength?.lifts) ? v.strength.lifts : []).slice(0, MAX_LIFTS).map(cleanLift).filter(Boolean);
+  const sNote = str(v.strength?.note, TEXT.text);
+  if (lifts.length || sNote) out.strength = { lifts, ...(sNote ? { note: sNote } : {}) };
+  const wod = cleanWod(v.wod);
+  if (wod) out.wod = wod;
+  const accessory = str(v.accessory, TEXT.text);
+  if (accessory) out.accessory = accessory;
+  if (!Object.keys(out).length) return null;
+  out.published = v.published !== false;
+  return out;
+}
+
+/** A result for the day's WOD, by its score type. null when it does not say anything. */
+export function cleanScore(v, wod) {
+  if (!v || typeof v !== 'object' || !wod) return null;
+  const level = LEVELS.includes(v.level) ? v.level : 'rx';
+  const r = v.result || {};
+  let result = null;
+  switch (wod.score) {
+    case 'time':
+      if (r.capped === true) { const reps = int(r.reps, 0, 100000); result = { capped: true, ...(reps != null ? { reps } : {}) }; }
+      else { const sec = int(r.sec, 1, 24 * 3600); if (sec) result = { sec }; }
+      break;
+    case 'rounds': {
+      const rounds = int(r.rounds, 0, 10000), reps = int(r.reps, 0, 100000) ?? 0;
+      if (rounds != null && (rounds > 0 || reps > 0)) result = { rounds, reps };
+      break;
+    }
+    case 'load': { const kg = num(r.kg, 0.5, 2000); if (kg) result = { kg }; break; }
+    case 'reps': { const reps = int(r.reps, 1, 100000); if (reps) result = { reps }; break; }
+    default: result = { done: true };
+  }
+  if (!result) return null;
+  const note = str(v.note, TEXT.note), team = wod.team ? str(v.team, TEXT.team) : '';
+  return { level, result, public: v.public !== false, ...(note ? { note } : {}), ...(team ? { team } : {}) };
+}
+
+export function createClubStore({ dir, now = Date.now } = {}) {
+  const cache = new Map();
+  const fileOf = (gid, name) => path.join(dir, safe(gid), name);
+  function read(gid, name) {
+    const f = fileOf(gid, name);
+    if (cache.has(f)) return cache.get(f);
+    let doc = null;
+    try { doc = JSON.parse(fs.readFileSync(f, 'utf8')); } catch { doc = null; }
+    if (!doc || typeof doc !== 'object') doc = { v: 1 };
+    cache.set(f, doc);
+    return doc;
+  }
+  function write(gid, name, doc) {
+    const f = fileOf(gid, name);
+    fs.mkdirSync(path.dirname(f), { recursive: true, mode: 0o700 });
+    atomicWrite(f, JSON.stringify(doc), 0o600);
+    cache.set(f, doc);
+  }
+  const monthFile = d => `scores-${d.slice(0, 7)}.json`;
+  const program = gid => { const p = read(gid, 'program.json'); p.days ||= {}; return p; };
+
+  return {
+    day: (gid, d) => program(gid).days[d] || null,
+    /** The days from `from` to `to` (inclusive), oldest first. */
+    days(gid, from, to) {
+      return Object.entries(program(gid).days).filter(([d]) => d >= from && d <= to).sort(([a], [b]) => (a < b ? -1 : 1)).map(([d, day]) => ({ d, ...day }));
+    },
+    setDay(gid, d, day, by) {
+      const p = program(gid);
+      if (day) p.days[d] = { ...day, by, at: now() };
+      else delete p.days[d];
+      write(gid, 'program.json', p);
+    },
+    /** Every programmed day whose WOD is the benchmark `name` (case and spacing ignored). */
+    benchmarkDays(gid, name) {
+      const key = String(name || '').trim().toLowerCase();
+      if (!key) return [];
+      return Object.entries(program(gid).days).filter(([, day]) => day.wod?.benchmark && day.wod.name?.trim().toLowerCase() === key).map(([d]) => d).sort();
+    },
+    scores(gid, d) { const s = read(gid, monthFile(d)); return { ...(s.days?.[d] || {}) }; },
+    setScore(gid, d, uid, score) {
+      const s = read(gid, monthFile(d));
+      s.days ||= {};
+      const day = s.days[d] ||= {};
+      if (score) day[uid] = { ...score, at: now() };
+      else delete day[uid];
+      if (!Object.keys(day).length) delete s.days[d];
+      write(gid, monthFile(d), s);
+    },
+    pref(gid, uid) { return read(gid, 'prefs.json').users?.[uid] || null; },
+    setPref(gid, uid, pref) {
+      const p = read(gid, 'prefs.json');
+      p.users ||= {};
+      p.users[uid] = { ...(p.users[uid] || {}), ...pref };
+      write(gid, 'prefs.json', p);
+    },
+    /** A deleted account: its results and its choice go, in every club. */
+    removeUser(uid) {
+      let gyms = [];
+      try { gyms = fs.readdirSync(dir); } catch { return; }
+      for (const g of gyms) {
+        let names = [];
+        try { names = fs.readdirSync(path.join(dir, g)); } catch { continue; }
+        for (const n of names) {
+          if (n !== 'prefs.json' && !n.startsWith('scores-')) continue;
+          const doc = read(g, n);
+          let changed = false;
+          if (n === 'prefs.json') { if (doc.users?.[uid]) { delete doc.users[uid]; changed = true; } }
+          else for (const [d, day] of Object.entries(doc.days || {})) {
+            if (day[uid]) { delete day[uid]; changed = true; if (!Object.keys(day).length) delete doc.days[d]; }
+          }
+          if (changed) write(g, n, doc);
+        }
+      }
+    },
+  };
+}
+
+/**
+ * The routes. `org` is the org store, `userById` the account lookup. Budgets: 'club.read' and
+ * 'club.write' (api/budgets.js). With `on()` false (TRAINERS off) they answer 404 'trainers-off'.
+ */
+export function clubRoutes({ json, readBody, readSession, userById, org, budgets, on, store }) {
+  const guard = (budget, fn) => async (req, res) => {
+    if (!on()) return json(res, 404, { error: 'trainers are off on this server', code: 'trainers-off' });
+    const user = readSession(req);
+    if (!user) return json(res, 401, { error: 'not signed in' });
+    const wait = budgets.take(budget, user.id);
+    if (wait) return json(res, 429, { error: 'slow down a little', code: 'rate-limited', retryAfter: wait }, { 'Retry-After': String(wait) });
+    await fn(req, res, user);
+  };
+  const query = req => new URL(req.url, 'http://x').searchParams;
+  const idOf = v => (typeof v === 'string' && /^[a-zA-Z0-9_-]{1,64}$/.test(v) ? v : null);
+  // The athlete's own date (their time zone) when it is within a day and a half of the server's.
+  const todayOf = v => {
+    const server = new Date().toISOString().slice(0, 10);
+    return isISO(v) && Math.abs(Date.parse(v) - Date.parse(server)) <= 1.5 * DAY_MS ? v : server;
+  };
+  const coachOf = (gid, uid) => !!(org.staffOf(gid, uid, 'lead') || org.staffOf(gid, uid, 'trainer'));
+  /** The user's place in a club: 'coach', 'member' or null (not in it, or the gym is closed). */
+  const roleIn = (gid, uid) => {
+    if (!gid || !org.activeGym(gid)) return null;
+    if (coachOf(gid, uid)) return 'coach';
+    return org.membership(gid, uid) ? 'member' : null;
+  };
+  const clubsOf = uid => {
+    const o = org.get();
+    const ids = new Set([
+      ...o.staff.filter(s => s.userId === uid && !s.until && (s.role === 'lead' || s.role === 'trainer')).map(s => s.gymId),
+      ...o.memberships.filter(m => m.userId === uid && !m.until).map(m => m.gymId),
+    ]);
+    return [...ids].filter(gid => roleIn(gid, uid)).map(gid => ({ id: gid, name: org.gym(gid).name, role: roleIn(gid, uid) }));
+  };
+  const person = uid => ({ id: uid, name: userById(uid)?.name || '' });
+  const visible = (day, role) => day && (role === 'coach' || day.published);
+  // A member sees the published days up to tomorrow (the night-before look); coaches see all.
+  const shown = (day, role, today) => visible(day, role) && (role === 'coach' || day.d <= nextDay(today));
+  const nextDay = d => new Date(Date.parse(d) + DAY_MS).toISOString().slice(0, 10);
+  const strip = ({ by, at, ...day }) => day;
+
+  return {
+    /** The clubs this person is in, with today's session in each. */
+    'GET /api/club': guard('club.read', async (req, res, user) => {
+      const today = todayOf(query(req).get('today'));
+      const clubs = clubsOf(user.id).map(c => {
+        const day = store.day(c.id, today);
+        return { gym: { id: c.id, name: c.name }, role: c.role, public: store.pref(c.id, user.id)?.public !== false,
+          today: visible(day, c.role) ? strip({ d: today, ...day }) : null };
+      });
+      json(res, 200, { clubs, today });
+    }),
+
+    /** The programmed days between `from` and `to` (at most 62 days). */
+    'GET /api/club/days': guard('club.read', async (req, res, user) => {
+      const q = query(req);
+      const gid = idOf(q.get('gym'));
+      const role = roleIn(gid, user.id);
+      if (!role) return json(res, 404, { error: 'no such club', code: 'not-found' });
+      const from = q.get('from'), to = q.get('to');
+      if (!isISO(from) || !isISO(to) || to < from || Date.parse(to) - Date.parse(from) > 62 * DAY_MS) return json(res, 400, { error: 'from and to, at most 62 days apart', code: 'bad-range' });
+      const today = todayOf(q.get('today'));
+      json(res, 200, { role, today, days: store.days(gid, from, to).filter(d => shown(d, role, today)).map(strip) });
+    }),
+
+    /** A coach writes a day, or clears it with `day: null`. */
+    'POST /api/club/day': guard('club.write', async (req, res, user) => {
+      const body = await readBody(req);
+      const gid = idOf(body.gym);
+      if (roleIn(gid, user.id) !== 'coach') return json(res, 404, { error: 'no such club', code: 'not-found' });
+      if (!isISO(body.d)) return json(res, 400, { error: 'which day?', code: 'bad-day' });
+      const day = body.day == null ? null : cleanDay(body.day);
+      if (body.day != null && !day) return json(res, 400, { error: 'the day is empty', code: 'empty' });
+      store.setDay(gid, body.d, day, user.id);
+      json(res, 200, { ok: true, day: day ? { d: body.d, ...day } : null });
+    }),
+
+    /**
+     * The day's results: everyone's for a coach; for a member their own and the ones others made
+     * public. With a benchmark, the asker's own earlier results of it as well.
+     */
+    'GET /api/club/scores': guard('club.read', async (req, res, user) => {
+      const q = query(req);
+      const gid = idOf(q.get('gym'));
+      const role = roleIn(gid, user.id);
+      const d = q.get('d');
+      if (!role || !isISO(d)) return json(res, 404, { error: 'no such club', code: 'not-found' });
+      const today = todayOf(q.get('today'));
+      const day = store.day(gid, d);
+      if (!shown(day && { d, ...day }, role, today)) return json(res, 404, { error: 'nothing programmed that day', code: 'no-day' });
+      // Results of people who left the club are not shown any more.
+      const inClub = uid => !!roleIn(gid, uid) && !userById(uid)?.disabled;
+      const scores = Object.entries(store.scores(gid, d))
+        .filter(([uid, s]) => inClub(uid) && (uid === user.id || role === 'coach' || s.public))
+        .map(([uid, s]) => ({ who: person(uid), mine: uid === user.id, ...s }));
+      let history = [];
+      if (day.wod?.benchmark) {
+        history = store.benchmarkDays(gid, day.wod.name).filter(x => x < d).map(x => {
+          const s = store.scores(gid, x)[user.id];
+          return s ? { d: x, level: s.level, result: s.result } : null;
+        }).filter(Boolean);
+      }
+      json(res, 200, { d, wod: day.wod || null, scores, history });
+    }),
+
+    /** Your result for the day's WOD. `public` false keeps it between you and the club's coaches. */
+    'POST /api/club/score': guard('club.write', async (req, res, user) => {
+      const body = await readBody(req);
+      const gid = idOf(body.gym);
+      const role = roleIn(gid, user.id);
+      if (!role || !isISO(body.d)) return json(res, 404, { error: 'no such club', code: 'not-found' });
+      const today = todayOf(body.today);
+      const day = store.day(gid, body.d);
+      if (!visible(day, role) || body.d > today) return json(res, 404, { error: 'nothing to log that day', code: 'no-day' });
+      if (!day.wod) return json(res, 400, { error: 'no WOD that day', code: 'no-wod' });
+      const score = cleanScore(body, day.wod);
+      if (!score) return json(res, 400, { error: 'no result', code: 'empty' });
+      store.setScore(gid, body.d, user.id, score);
+      // The choice is remembered for the next result.
+      store.setPref(gid, user.id, { public: score.public });
+      json(res, 200, { ok: true, score: { who: person(user.id), mine: true, ...score } });
+    }),
+
+    'POST /api/club/score/delete': guard('club.write', async (req, res, user) => {
+      const body = await readBody(req);
+      const gid = idOf(body.gym);
+      if (!roleIn(gid, user.id) || !isISO(body.d)) return json(res, 404, { error: 'no such club', code: 'not-found' });
+      store.setScore(gid, body.d, user.id, null);
+      json(res, 200, { ok: true });
+    }),
+  };
+}

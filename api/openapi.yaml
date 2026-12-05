@@ -5686,6 +5686,242 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
 
+  /api/club:
+    get:
+      tags: [trainers]
+      operationId: clubList
+      summary: 'DRIVEN club programming: your clubs and today''s session'
+      description: >-
+        The gyms you coach (lead or trainer) or belong to, your role in each, whether your results go on the leaderboard by default, and today's programmed day (a draft only for coaches).
+      parameters:
+        - in: query
+          name: today
+          required: false
+          schema: { type: string }
+          description: Your date (YYYY-MM-DD), used when within a day and a half of the server's.
+      responses:
+        '200':
+          description: '`{ clubs: [{ gym, role, public, today }], today }`.'
+          content:
+            application/json:
+              schema: { type: object }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: Trainers are off on this server (`trainers-off`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429':
+          description: Over the account budget (`rate-limited`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /api/club/days:
+    get:
+      tags: [trainers]
+      operationId: clubDays
+      summary: 'DRIVEN club programming: the programmed days in a range'
+      description: >-
+        At most 62 days. Members see published days up to tomorrow; coaches see drafts and days ahead.
+      parameters:
+        - in: query
+          name: gym
+          required: true
+          schema: { type: string }
+        - in: query
+          name: from
+          required: true
+          schema: { type: string }
+        - in: query
+          name: to
+          required: true
+          schema: { type: string }
+        - in: query
+          name: today
+          required: false
+          schema: { type: string }
+      responses:
+        '200':
+          description: '`{ role, today, days: [{ d, title?, warmup?, strength?, wod?, accessory?, published }] }`.'
+          content:
+            application/json:
+              schema: { type: object }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '400':
+          description: A bad range (`bad-range`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: Not in that club, or `trainers-off`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429':
+          description: Over the account budget (`rate-limited`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /api/club/day:
+    post:
+      tags: [trainers]
+      operationId: clubDaySave
+      summary: 'DRIVEN club programming: a coach writes or clears a day'
+      description: >-
+        `day: null` clears it. A day holds a title, the warm-up, the strength lifts (exercise, rows of sets, reps and a percentage of the 1RM), the WOD (format, minutes, how it is scored, the text per scaling level rxplus, rx, int, sc, team size, benchmark) and accessory work; `published: false` keeps it a draft.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [gym, d, day]
+              properties:
+                gym: { type: string }
+                d: { type: string, format: date }
+                day: { type: object, nullable: true }
+      responses:
+        '200':
+          description: '`{ ok, day }`.'
+          content:
+            application/json:
+              schema: { type: object }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '400':
+          description: No day (`bad-day`), or an empty one (`empty`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: Not a coach of that club, or `trainers-off`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429':
+          description: Over the account budget (`rate-limited`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /api/club/scores:
+    get:
+      tags: [trainers]
+      operationId: clubScores
+      summary: 'DRIVEN club programming: the day''s results'
+      description: >-
+        A coach sees every result; a member their own and the ones others made public. For a benchmark, the asker's own earlier results of it too.
+      parameters:
+        - in: query
+          name: gym
+          required: true
+          schema: { type: string }
+        - in: query
+          name: d
+          required: true
+          schema: { type: string }
+        - in: query
+          name: today
+          required: false
+          schema: { type: string }
+      responses:
+        '200':
+          description: '`{ d, wod, scores: [{ who, mine, level, result, public, note?, team?, at }], history }`.'
+          content:
+            application/json:
+              schema: { type: object }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: Not in that club, nothing programmed that day (`no-day`), or `trainers-off`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429':
+          description: Over the account budget (`rate-limited`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /api/club/score:
+    post:
+      tags: [trainers]
+      operationId: clubScoreSave
+      summary: 'DRIVEN club programming: log your result'
+      description: >-
+        `result` by the WOD's score type: `{ sec }` or `{ capped, reps }` for time, `{ rounds, reps }`, `{ kg }`, `{ reps }`, or nothing for a WOD that is not scored. `public: false` keeps it between you and the club's coaches; the choice is remembered.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [gym, d]
+              properties:
+                gym: { type: string }
+                d: { type: string, format: date }
+                level: { type: string, enum: [rxplus, rx, int, sc] }
+                result: { type: object }
+                note: { type: string }
+                team: { type: string }
+                public: { type: boolean }
+                today: { type: string, format: date }
+      responses:
+        '200':
+          description: '`{ ok, score }`.'
+          content:
+            application/json:
+              schema: { type: object }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '400':
+          description: No WOD that day (`no-wod`), or no result (`empty`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: Not in that club, nothing to log that day (`no-day`), or `trainers-off`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429':
+          description: Over the account budget (`rate-limited`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /api/club/score/delete:
+    post:
+      tags: [trainers]
+      operationId: clubScoreDelete
+      summary: 'DRIVEN club programming: take your result back'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [gym, d]
+              properties:
+                gym: { type: string }
+                d: { type: string, format: date }
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema: { type: object }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: Not in that club, or `trainers-off`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429':
+          description: Over the account budget (`rate-limited`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
   /api/trainer/leave-gym:
     post:
       tags: [trainers]

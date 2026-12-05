@@ -296,6 +296,34 @@ Home. Budgets: `chat.read` 2400 and `chat.send` 300 an hour.
 Routes: `GET /api/chat/threads`, `GET /api/chat?with=&after=`, `POST /api/chat/send`,
 `POST /api/chat/seen` (openapi.yaml).
 
+## Club programming (DRIVEN)
+
+A gym's program and leaderboard (`api/club.js`, `frontend/src/views/Club.jsx`, `ClubEdit.jsx`,
+rules in `frontend/src/lib/wod.js`). A gym's lead and trainers are its **coaches**: they write,
+change and clear days and see every result. Its current members read the days the coaches let
+them see (published, and no later than tomorrow) and log their own results. Anyone else gets 404,
+and someone who leaves the gym drops off its leaderboards at once.
+
+A day is `{ title, warmup, strength: { lifts: [{ ex, name, rows: [{ sets, reps, pct }] }], note },
+wod: { name, benchmark, format, score, min, every, work, rest, rounds, team, levels: { rxplus, rx,
+int, sc } }, accessory, published }`, every part optional but at least one. The server checks
+each field (`cleanDay`) and keeps what fits. A result is `{ level, result, public, note, team }`
+with `result` shaped by the WOD's score: `{ sec }` or `{ capped, reps }` (time), `{ rounds, reps }`,
+`{ kg }`, `{ reps }` or `{ done }`. One result per person and day; logging again replaces it.
+
+What a member sees on the leaderboard is their own result and the ones others made public. A
+coach sees them all, private ones marked with a lock. The member's last choice is kept as their
+default for the club (`prefs.json`). The leaderboard is only for club days: 1:1 training is
+shared through a trainer grant and never ranked.
+
+A benchmark (a WOD marked so) shows the member their earlier results of the same name, from any
+day of the club, and a PR when today's beats all of them. Strength loads are worked out on the
+phone from the member's own best estimated 1RM (`lib/onerm.js`) and never sent to the server.
+
+Budgets: `club.read` 1200 and `club.write` 300 an hour. Routes: `GET /api/club`,
+`GET /api/club/days`, `POST /api/club/day`, `GET /api/club/scores`, `POST /api/club/score`,
+`POST /api/club/score/delete` (openapi.yaml).
+
 ## Storage
 
 `DATA_DIR/org.json` (plus `org.json.bak`), written temp-then-rename like `db.json`:
@@ -313,6 +341,10 @@ codes[]        { id, hash, kind: 'trainer'|'gym', ownerId, gymId, uses, maxUses,
 A grant whose trainer left the gym carries `offerUntil`; a private grant made from it, `from`.
 `DATA_DIR/share/<uid>.json` holds the member's `log`, `inbox` (kept a year once answered) and
 `undo` (30 days). All three are in "Download my sharing record" and go with the account.
+
+`DATA_DIR/club/<gymId>/` holds a club: `program.json` (the days by date, with who saved each and
+when), `scores-YYYY-MM.json` (results by day and person) and `prefs.json` (each member's public or
+private default). A deleted account takes its results and choice with it.
 
 `DATA_DIR/chat/<memberId>--<coachId>.json` holds one conversation: the newest 2000 messages
 `{ id, from, text, at, ref? }` and when each of the two last read it. A deleted account takes its

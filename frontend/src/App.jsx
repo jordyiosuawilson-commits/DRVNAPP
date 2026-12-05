@@ -110,6 +110,9 @@ const ProgressPhotos = lazyView(() => import('./views/ProgressPhotos.jsx'))
 const Trainer = lazyView(() => import('./views/Trainer.jsx'))
 // DRIVEN: messages between a coach and each client they train (views/Chat.jsx).
 const Chat = lazyView(() => import('./views/Chat.jsx'))
+// DRIVEN: club programming, the day and the coach's editor (views/Club.jsx, views/ClubEdit.jsx).
+const Club = lazyView(() => import('./views/Club.jsx'))
+const ClubEdit = lazyView(() => import('./views/ClubEdit.jsx'))
 // The tabs and screens past Home (Stats, History, the Library, Settings, ...) as well: a start
 // only needs Home, and these are fetched right behind it the same way.
 const CheckIn = lazyView(() => import('./views/CheckIn.jsx'))
@@ -451,6 +454,8 @@ function Shell() {
       {user && <Route path="/trainer/m/:id" element={<Trainer />} />}
       {user && <Route path="/chat" element={<Chat />} />}
       {user && <Route path="/chat/:id" element={<Chat />} />}
+      {user && <Route path="/club" element={<Club />} />}
+      {user && <Route path="/club/edit/:d" element={<ClubEdit />} />}
       <Route path="*" element={<Navigate to="/home" replace />} />
     </Routes>
   ))

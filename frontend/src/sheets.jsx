@@ -4215,6 +4215,36 @@ export function startBuiltSession(cfgs, name, close) {
   bwSheet({ required: true, onDone: go })
 }
 
+// DRIVEN club programming (views/Club.jsx): the day's strength as a workout dated today, each lift
+// with the sets the coach wrote at the loads their percentages give from your own best estimated
+// 1RM (lib/wod.js liftSets). Out of progression: no routine of yours moves because of it, while
+// the sets still count for your history, PRs and 1RM. lifts = [{ id, sets: [{ w, r }] }].
+export function startClubSession(lifts, name) {
+  const st = S()
+  if (st.active) { toast(t('Finish the current workout first.')); return }
+  const go = bw => {
+    if (S().active) { toast(t('Finish the current workout first.')); return }
+    const entries = lifts.filter(l => l.sets.length).map(l => ({
+      id: l.id, noProg: true, plan: null,
+      target: { sets: l.sets.length, reps: l.sets[0].r, weight: l.sets[0].w },
+      sets: l.sets.map(x => ({ w: x.w, r: x.r, done: false })),
+    }))
+    if (!entries.length) return
+    update(s => {
+      s.active = {
+        id: uid(), d: todayISO(), start: Date.now(), routineIds: [],
+        name: name || t('Strength'), bw: bw || null, cur: 0, entries, noProg: true,
+        workoutView: s.workoutView || 'cards',
+      }
+    })
+    useUI.getState().stopRest()
+    navToWorkout()
+    autoGymHere()
+  }
+  if (st.weighIn === false || !isOn(st, 'body')) { go(null); return }
+  bwSheet({ required: true, onDone: go })
+}
+
 /* ============================ log a past workout ============================ */
 // The same screen as a live session, pointed at another day. `backfill` on the active
 // session is what tells the workout screen to drop the clock and the rest timers, and tells

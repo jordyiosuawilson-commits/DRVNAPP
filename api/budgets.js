@@ -16,6 +16,9 @@ export const BUDGETS = {
   // DRIVEN chat (trainers/chat.js): an open thread checks every few seconds, both sides.
   'chat.read': { max: 2400, windowMs: H },
   'chat.send': { max: 300, windowMs: H },
+  // DRIVEN club programming (club.js): the program, the leaderboard, logging and writing days.
+  'club.read': { max: 1200, windowMs: H },
+  'club.write': { max: 300, windowMs: H },
   // Member side
   'sharing.read': { max: 600, windowMs: H },          // the sharing page, the log, the export
   'sharing.write': { max: 60, windowMs: H },          // connect, change, disconnect, leave

@@ -55,6 +55,30 @@ each client connects to you with a code you make on the Trainer screen. Then:
 
 How it works underneath: [docs/TRAINERS.md](docs/TRAINERS.md#daily-check-ins-and-coach-chat-driven).
 
+## Club programming (Pro Club)
+
+The club is a gym on your server: make it once in Settings, Admin, Gyms (call it "DRIVEN Pro
+Club" and add yourself as its lead), then share its join code from the Trainer screen. Members
+enter it in Settings, Trainer & gym. Then:
+
+- **You program the day** (Home card, or Club and "Program this day"): warm-up; strength as lifts
+  at sets × reps @ % of 1RM; the WOD (For Time with a cap, AMRAP, EMOM, Tabata, intervals or other,
+  alone, in pairs or teams of up to 6), written at Rx+, Rx, Int and Sc, scored by time, rounds +
+  reps, load, reps or not at all, and marked as a benchmark if it is one; accessory and skill
+  work. Save it as a draft, or let members see it (from the day before). "Start from another day"
+  copies a day in.
+- **Members see their own numbers**: each lift shows the load from their own best estimated 1RM,
+  rounded to 2.5 kg, and "Start the strength" opens it as a workout with those weights.
+- **Results and the leaderboard**: a member logs their result at a level. Every Rx+ ranks above
+  every Rx, then Int, then Sc; For Time ranks the fastest, then everyone the cap stopped by reps.
+  A benchmark shows their best earlier try and a PR when they beat it.
+- **Public or private, their choice**: a result is on the club's leaderboard only if the member
+  leaves "Show it on the leaderboard" on, and the app remembers their choice. A private result is
+  seen by them and the club's coaches only. 1:1 clients are never on a leaderboard: their
+  training is shared with you alone, as in the section above.
+
+How it works underneath: [docs/TRAINERS.md](docs/TRAINERS.md#club-programming-driven).
+
 ## What DRIVEN leaves out
 
 Body measurements (tape-measure check-ins) are switched off; body weight and progress photos
