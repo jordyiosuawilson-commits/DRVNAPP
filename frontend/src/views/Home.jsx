@@ -40,6 +40,8 @@ import { FastingLine } from '../components/SisterApps.jsx'
 import { ChallengesCard } from '../components/Challenges.jsx'
 import { isOn } from '../lib/modules.js'
 import { Arranged, CustomizeLink } from '../components/PageLayout.jsx'
+import CoachCheckinCard from '../components/CoachCheckinCard.jsx'
+import CoachChatCard from '../components/CoachChatCard.jsx'
 
 // Home = what to do now + a quick glance. Deep charts & history live in Stats.
 export default function Home() {
@@ -247,6 +249,11 @@ export default function Home() {
       </div>}
       <SeasonDeco spot="home-hero" />
     </div>
+
+    {/* DRIVEN: today's check-in for the coach, rest days included (components/CoachCheckinCard.jsx). */}
+    <CoachCheckinCard S={S} />
+    {/* DRIVEN: coach and client messages, once there is someone to write to (components/CoachChatCard.jsx). */}
+    <CoachChatCard />
 
     {/* Christmas (lib/seasonal.js): the advent calendar's card, 1 to 24 December, from the theme's chunk. */}
     <SeasonDeco spot="home-advent" />

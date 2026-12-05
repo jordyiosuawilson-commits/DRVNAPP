@@ -5538,6 +5538,154 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
 
+  /api/chat/threads:
+    get:
+      tags: [trainers]
+      operationId: chatThreads
+      summary: 'DRIVEN chat: your conversations'
+      description: >-
+        One thread per active coach connection, as coach (`role: client`, the other side is your client) and as
+        client (`role: coach`), newest message first, each with how many messages you have not read.
+      responses:
+        '200':
+          description: The threads.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  threads: { type: array, items: { type: object } }
+                  unread: { type: integer }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: '`trainers-off`.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429':
+          description: Over the account budget (`rate-limited`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /api/chat:
+    get:
+      tags: [trainers]
+      operationId: chatThread
+      summary: 'DRIVEN chat: one conversation'
+      description: >-
+        The messages with one person you coach or who coaches you, oldest first: the newest 200, or those after
+        `after`. `theirSeen` is when the other side last read the thread. A coach's note on a workout is in here
+        too, with `ref`.
+      parameters:
+        - { name: with, in: query, required: true, schema: { type: string }, description: The other person's account id. }
+        - { name: after, in: query, schema: { type: integer }, description: Only messages after this time (ms). }
+      responses:
+        '200':
+          description: The conversation.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  with: { type: object }
+                  role: { type: string, enum: [coach, client] }
+                  messages: { type: array, items: { type: object } }
+                  theirSeen: { type: integer }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: No active coach connection joins the two of you, or `trainers-off`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429':
+          description: Over the account budget (`rate-limited`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /api/chat/send:
+    post:
+      tags: [trainers]
+      operationId: chatSend
+      summary: 'DRIVEN chat: send a message'
+      description: >-
+        Up to 2000 characters to the other side of an active coach connection. They get a push.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [with, text]
+              properties:
+                with: { type: string }
+                text: { type: string, maxLength: 2000 }
+      responses:
+        '200':
+          description: Sent.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: object
+                    properties:
+                      id: { type: string }
+                      from: { type: string, description: The sender's account id. }
+                      text: { type: string }
+                      at: { type: integer, description: Milliseconds since 1970. }
+                      ref: { type: object, description: 'What it is about: `{ kind: workout, id, d, name }` for a note on a session.' }
+        '400':
+          description: Nothing to send (`empty`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: No active coach connection joins the two of you, or `trainers-off`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429':
+          description: Over the account budget (`rate-limited`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /api/chat/seen:
+    post:
+      tags: [trainers]
+      operationId: chatSeen
+      summary: 'DRIVEN chat: mark a conversation read'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [with]
+              properties:
+                with: { type: string }
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema: { type: object }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: No active coach connection joins the two of you, or `trainers-off`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429':
+          description: Over the account budget (`rate-limited`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
   /api/trainer/leave-gym:
     post:
       tags: [trainers]

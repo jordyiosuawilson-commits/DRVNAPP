@@ -140,7 +140,7 @@ import { copyText } from './lib/clipboard.js'
 import { queueRemaining, pinState } from './lib/queue.js'
 import { DAY_NOTE_TAGS, DAY_NOTE_LABEL, DAY_NOTE_ICON, dayNoteOf, dayNoteLine, canNoteDay, withDayNote } from './lib/day-notes.js'
 import { isOn } from './lib/modules.js'
-import { checkinMode, withForm, readForm, goLighter, canGoLighter, LIGHTER_KINDS } from './lib/daily-form.js'
+import { checkinMode, withForm, readForm, formOf, goLighter, canGoLighter, LIGHTER_KINDS } from './lib/daily-form.js'
 import { sleepHoursOn } from './lib/vitals.js'
 import DailyCheckin from './components/DailyCheckin.jsx'
 
@@ -4110,6 +4110,18 @@ function dailyCheckinSheet(routineIds, opts) {
       go(kind ? { lighter: kind } : {})
     }}
     onSkip={() => { close(); go({}) }} />)
+}
+/** DRIVEN's Home card: today's check-in on its own (a rest day, or ahead of training), saved, no workout started. */
+export function checkinOnlySheet() {
+  const today = todayISO()
+  const before = formOf(S(), today)
+  ui().openSheet(close => <DailyCheckin saveOnly initial={before}
+    onDone={({ form }) => {
+      close()
+      update(s => { s.dayForm = withForm(s.dayForm, today, { ...form, lighter: before?.lighter || null }) })
+      toast(t('Check-in saved'))
+    }}
+    onSkip={close} />)
 }
 // `opts` from the Apple Watch (lib/watch-sync.js): a session started there keeps the watch's id,
 // so the sets ticked on it find it, and its start time, however late the phone hears of it.

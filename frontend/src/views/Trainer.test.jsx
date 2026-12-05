@@ -132,7 +132,7 @@ describe('one member', () => {
     expect(mocks.calls.some(c => c.startsWith('/api/trainer/member?id=u_lea'))).toBe(true)
     const tabs = [...host.querySelectorAll('.tr-tabs button')].map(b => b.textContent)
     expect(tabs).toEqual(['Overview', 'Workouts', 'Plan', 'You'])
-    expect(host.textContent).toContain('Not shared: Body weight, Body measurements, Progress photos, Notes, Nutrition.')
+    expect(host.textContent).toContain('Not shared: Body weight, Body measurements, Progress photos, Notes, Nutrition, Daily check-ins.')
     await click(byText(host, 'Workouts'))
     expect(host.textContent).toContain('Lovely bench')
     await click(byText(host, 'Plan'))

@@ -40,6 +40,21 @@ walks through it, from buying a domain to the first client. On a fresh Ubuntu se
 curl -fsSL https://raw.githubusercontent.com/jordyiosuawilson-commits/DRVNAPP/main/deploy/install.sh | sudo bash
 ```
 
+## Coaching 1:1 clients
+
+On your server, with coaching on (`TRAINERS=on`, the server kit sets it), you are the coach and
+each client connects to you with a code you make on the Trainer screen. Then:
+
+- **Daily check-in**: every client gets a card on Home (sleep, energy, soreness, stress, "something
+  hurts" and a note for you). You see today's and the last two weeks on their page, and the list
+  flags a rough day or pain.
+- **Messages**: one conversation per client (Home, the Trainer screen, or "Message" on their page),
+  with a push to their phone. Your note on a workout shows up in the conversation too.
+- **Their training**: sessions, PRs, plans (you can change them directly), body weight and notes,
+  each only as far as the client allows.
+
+How it works underneath: [docs/TRAINERS.md](docs/TRAINERS.md#daily-check-ins-and-coach-chat-driven).
+
 ## What DRIVEN leaves out
 
 Body measurements (tape-measure check-ins) are switched off; body weight and progress photos

@@ -84,6 +84,8 @@ const P = {
   plus: <path d="M12 5.2v13.6M5.2 12h13.6" />,
   minus: <path d="M5.2 12h13.6" />,
   check: <path d="m4.8 12.6 4.8 4.8L19.2 6.8" />,
+  // DRIVEN: "Something hurts" in the daily check-in (an adhesive bandage).
+  bandage: <><rect x="2.4" y="8.4" width="19.2" height="7.2" rx="3.6" transform="rotate(-45 12 12)" /><path d="M9 9l6 6M10.4 13.4h.01M13.6 10.6h.01" /></>,
   checkCircle: <><circle cx="12" cy="12" r="8.2" /><path d="m8.2 12.2 2.7 2.7 5.1-5.4" /></>,
   xmark: <path d="M6.2 6.2 17.8 17.8M17.8 6.2 6.2 17.8" />,
   pencil: <><path d="M17.1 3.9a2.1 2.1 0 0 1 3 3l-9.9 9.9-4 1 1-4Z" /><path d="m15.1 5.9 3 3" /></>,

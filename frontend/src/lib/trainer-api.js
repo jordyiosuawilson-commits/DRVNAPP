@@ -58,7 +58,7 @@ const TINTS = ['var(--blue)', 'var(--green)', 'var(--orange)', 'var(--teal)', 'v
 export const tintOf = id => { let h = 0; for (const c of String(id || '')) h = (h * 31 + c.charCodeAt(0)) >>> 0; return TINTS[h % TINTS.length] }
 
 // Flags that ask for the trainer's attention, most urgent first; a PR is good news, not a worry.
-const ATTENTION = { missed: 3, inactive: 4, pending: 1, weight: 1, pr: 0 }
+const ATTENTION = { missed: 3, inactive: 4, pending: 1, weight: 1, pr: 0, rough: 2, pain: 3 }
 export const attentionOf = m => (m.paused ? -1 : (m.summary?.flags || []).reduce((n, f) => n + (ATTENTION[f.kind] || 0), 0))
 
 /** The list as the search field and the sort menu say. Paused connections always sink. */
@@ -92,6 +92,9 @@ export function flagText(f, exNames) {
     }
     case 'weight': return { kind: f.kind, tone: 'info', icon: 'scale', text: t('{0} kg in 2 weeks', (f.delta > 0 ? '+' : '') + f.delta) }
     case 'pending': return { kind: f.kind, tone: 'info', icon: 'envelope', text: t('{0} waiting for an answer', f.n) }
+    // DRIVEN: the daily check-in (api/trainers/projections.js summarize).
+    case 'rough': return { kind: f.kind, tone: 'warn', icon: 'moon', text: t('Rough day') }
+    case 'pain': return { kind: f.kind, tone: 'warn', icon: 'bandage', text: t('Something hurts') }
     default: return { kind: f.kind, tone: 'info', icon: 'info', text: f.kind }
   }
 }

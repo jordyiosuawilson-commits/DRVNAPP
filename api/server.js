@@ -50,7 +50,8 @@ import { wrappedPushYear, wrappedSummary, wrappedPushOwed, wrappedPush } from '.
 import { createOrgStore } from './trainers/org-store.js';
 import { trainerRoutes } from './trainers/routes.js';
 import { dashboardRoutes } from './trainers/dashboard-routes.js';
-import { createNotify } from './trainers/notify.js';
+import { createNotify, trainerPush } from './trainers/notify.js';
+import { createChatStore, chatRoutes } from './trainers/chat.js';
 import { OrgError } from './trainers/org-store.js';
 import { nutritionSourceFrom } from './sources/nutrition.js';
 import { createPermissions } from './permissions.js';
@@ -1629,6 +1630,8 @@ function removeAccount(u) {
     shareLog.remove(u.id);
     shareLog.anonymize(members, u.id);
   } catch (e) { console.error('org: could not remove', u.id, e.message); }
+  // DRIVEN: every coach-client thread they were in.
+  try { chatStore.removeUser(u.id); } catch (e) { console.error('chat: could not remove threads of', u.id, e.message); }
   // What they shared with the server stops being shared; copies others took stay theirs.
   try { library.removeUser(u.id); } catch (e) { console.error('library: could not withdraw items of', u.id, e.message); }
   saveDb();
@@ -2392,6 +2395,8 @@ const trainerRolesOf = uid => {
   const r = org.rolesOf(uid);
   return { trainer: r.freeTrainer || r.staff.some(x => x.role === 'trainer' && org.activeGym(x.gymId)), lead: r.staff.some(x => x.role === 'lead' && org.activeGym(x.gymId)) };
 };
+// DRIVEN: coach and client messages (trainers/chat.js), one thread per active trainer connection.
+const chatStore = createChatStore({ dir: path.join(DATA, 'chat') });
 const trainerApi = trainerRoutes({
   json, readBody, readSession, requireAdmin, isAdmin, audit, origin: ORIGIN,
   userById: id => db.users.find(u => u.id === id) || null,
@@ -3650,9 +3655,15 @@ const routes = {
   // trainers/routes.js. Every decision about another profile is permissions.js; with TRAINERS
   // off the routes answer 404 'trainers-off'.
   ...trainerApi.routes,
+  ...chatRoutes({
+    json, readBody, readSession, org, budgets, on: () => TRAINERS, store: chatStore,
+    userById: id => db.users.find(u => u.id === id) || null,
+    pushTo: (uid, p) => sendPush(uid, p),
+    copy: (uid, name, text) => trainerPush(readStateCached(uid)?.lang || 'en', 'message', [name], text)
+  }),
   ...dashboardRoutes({
     json, readBody, audit, origin: ORIGIN, userById: id => db.users.find(u => u.id === id) || null,
-    org, perms, log: shareLog, budgets, notify: trainerNotify, nutrition: NUTRITION, helpers: trainerApi.helpers,
+    org, perms, log: shareLog, budgets, notify: trainerNotify, nutrition: NUTRITION, helpers: trainerApi.helpers, chat: chatStore,
     state: { read: uid => readStateCached(uid), write: writeStateAs },
     media: MEDIA_ON ? { file: (uid, hash) => MEDIA.file(uid, hash), send: sendMediaFile } : null
   }),

@@ -13,6 +13,9 @@ export const BUDGETS = {
   'trainer.comment': { max: 100, windowMs: H },
   'trainer.photo': { max: 1200, windowMs: H },        // progress photos, one file per call
   'trainer.answer': { max: 300, windowMs: H },        // confirm, decline, disconnect
+  // DRIVEN chat (trainers/chat.js): an open thread checks every few seconds, both sides.
+  'chat.read': { max: 2400, windowMs: H },
+  'chat.send': { max: 300, windowMs: H },
   // Member side
   'sharing.read': { max: 600, windowMs: H },          // the sharing page, the log, the export
   'sharing.write': { max: 60, windowMs: H },          // connect, change, disconnect, leave

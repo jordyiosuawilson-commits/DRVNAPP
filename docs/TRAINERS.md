@@ -36,9 +36,11 @@ includes the ones before it.
 | Progress photos | `photos` | See |
 | Notes | `notes` | See |
 | Nutrition (see [Nutrition](#nutrition)) | `nutrition` | See |
+| Daily check-ins (sleep, energy, soreness, stress, "something hurts" and a note; DRIVEN) | `checkins` | See |
 
-The consent screen starts at: key numbers, workouts and body weight on See, plans on Suggest, the
-rest off. The catalog lives in `api/trainers/scopes.js`, with a hand copy in
+The consent screen starts at (DRIVEN, set for 1:1 coaching): key numbers, workouts, body weight,
+notes and daily check-ins on See, plans on Change directly, the rest off. The client can change
+any of it before connecting and any time after. The catalog lives in `api/trainers/scopes.js`, with a hand copy in
 `frontend/src/lib/sharing-scopes.js` (parity test).
 
 ## Connecting
@@ -275,6 +277,25 @@ never sees the token. Linking an openNutrition account in openGym (and sealing t
 `DATA_DIR/integrations/`) comes with openNutrition's public release; until then `tokenFor` returns
 nothing and the source reports `not-linked`.
 
+## Daily check-ins and coach chat (DRIVEN)
+
+The daily check-in (`frontend/src/lib/daily-form.js`) is on by default in DRIVEN and has a card on
+Home, so a rest day gets one too. Besides the four 1 to 5 answers it takes "Something hurts" and
+a short note (300 characters). A coach the client shares `checkins` with sees today's answers and
+the last two weeks on the client's Overview, and two flags in the list: **Rough day** (a low score
+yesterday or today) and **Something hurts** (in the last three days).
+
+The chat (`api/trainers/chat.js`, `frontend/src/views/Chat.jsx`) is one conversation per coach and
+client, open while their trainer connection is active and closed for both the moment it ends; a
+stranger gets 404. It does not depend on the categories: a message is something one of them chose
+to send. A comment on a workout also lands in the conversation, pointing at that session, so the
+client can answer it there. Each message is pushed to the other person's phones ("Message from
+…"); the app asks for new ones every few seconds while a conversation is open, and every minute on
+Home. Budgets: `chat.read` 2400 and `chat.send` 300 an hour.
+
+Routes: `GET /api/chat/threads`, `GET /api/chat?with=&after=`, `POST /api/chat/send`,
+`POST /api/chat/seen` (openapi.yaml).
+
 ## Storage
 
 `DATA_DIR/org.json` (plus `org.json.bak`), written temp-then-rename like `db.json`:
@@ -292,6 +313,10 @@ codes[]        { id, hash, kind: 'trainer'|'gym', ownerId, gymId, uses, maxUses,
 A grant whose trainer left the gym carries `offerUntil`; a private grant made from it, `from`.
 `DATA_DIR/share/<uid>.json` holds the member's `log`, `inbox` (kept a year once answered) and
 `undo` (30 days). All three are in "Download my sharing record" and go with the account.
+
+`DATA_DIR/chat/<memberId>--<coachId>.json` holds one conversation: the newest 2000 messages
+`{ id, from, text, at, ref? }` and when each of the two last read it. A deleted account takes its
+conversations with it.
 
 A damaged `org.json` is kept aside and the `.bak` is used; with neither, nothing is shared until
 it is restored, which is the safe way to fail.

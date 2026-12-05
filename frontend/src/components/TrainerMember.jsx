@@ -13,7 +13,7 @@ import Icon from './Icon.jsx'
 import TrainerPhotos from './TrainerPhotos.jsx'
 import { isoRun } from '../lib/bidi.js'
 
-const TAB_CATS = { overview: ['metrics', 'bodyweight'], workouts: ['workouts'], plan: ['plans'], body: ['bodyweight', 'measurements'], notes: ['notes'] }
+const TAB_CATS = { overview: ['metrics', 'bodyweight', 'checkins'], workouts: ['workouts'], plan: ['plans'], body: ['bodyweight', 'measurements'], notes: ['notes'] }
 
 export function Avatar({ id, name, size = 40 }) {
   return <span className="tr-av" style={{ '--tint': tintOf(id), width: size, height: size, fontSize: Math.round(size * 0.38) }} aria-hidden="true">{initials(name)}</span>
@@ -54,6 +54,19 @@ function Overview({ d }) {
       <Tile label={t('Per week')} value={fmtNum(m.perWeek ?? 0)} sub={t('last 4 weeks')} />
     </div>}
     {m?.flags?.length > 0 && <div className="tr-flags tr-flags-wide">{m.flags.map(f => <FlagPill key={f.kind} f={f} exNames={d.customEx} />)}</div>}
+    {d.checkins && (() => {
+      const c = d.checkins.days[0]
+      const fresh = c && c.d >= today.slice(0, 10) ? c : null
+      return <div className={'tr-card tr-ci-today' + (fresh?.pain ? ' hurt' : '')}>
+        <div className="tr-card-t">{t('Today’s check-in')}</div>
+        {fresh
+          ? <><div className="tr-ci-v">{fresh.score != null && <span className={'tr-ci-score ' + toneOf(fresh)}>{fmtNum(fresh.score)}</span>}
+            {FORM_ORDER.filter(k => fresh[k] != null).map(k => <span key={k}>{formLabel(k)} <b>{fresh[k]}</b></span>)}</div>
+            {fresh.note && <div className="tr-ci-note">{fresh.pain && <Icon name="bandage" />}{fresh.note}</div>}</>
+          : <p className="tr-empty" style={{ margin: 0 }}>{c ? t('Not yet today. Last one {0}.', fmtDaysAgo(c.d, today)) : t('No check-ins yet.')}</p>}
+      </div>
+    })()}
+    {d.checkins?.days?.length > 0 && <Checkins d={d} />}
     {m?.stats?.weeks && <div className="tr-card">
       <div className="tr-card-t">{t('Sessions per week')}</div>
       <WeekBars weeks={m.stats.weeks} />
@@ -192,6 +205,46 @@ function Body({ d, onWeigh, onMeasure, levels }) {
   </>
 }
 
+// DRIVEN: the daily check-in, as the coach reads it (api/trainers/projections.js checkinsOf). A
+// two-week strip coloured by how the day looked, then each answer, with "something hurts" first.
+const toneOf = c => (c?.score == null ? 'none' : c.rough ? 'low' : c.score >= 3.5 ? 'high' : 'mid')
+// DRIVEN: the check-ins of the last two weeks, under today's on the Overview (a tab of their own
+// made seven, too many for a phone), and the week before today with the notes.
+function Checkins({ d }) {
+  const days = d.checkins?.days || []
+  const today = d.today || todayISO()
+  const byDay = new Map(days.map(c => [c.d, c]))
+  const strip = Array.from({ length: 14 }, (_, i) => { const x = new Date(today + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() - (13 - i)); return x.toISOString().slice(0, 10) })
+  const answered = strip.filter(x => byDay.has(x)).length
+  const earlier = days.filter(c => c.d < today).slice(0, 7)
+  return <>
+    <div className="tr-card">
+      <div className="tr-card-t">{t('Last 14 days')}<span className="tr-card-s">{t('{0} of 14 answered', answered)}</span></div>
+      <div className="tr-ci-strip" role="img" aria-label={t('Check-ins, last 14 days: {0} answered', answered)}>
+        {strip.map(x => { const c = byDay.get(x); return <span key={x} className={'tr-ci-day ' + toneOf(c) + (c?.pain ? ' hurt' : '')} title={fmtDate(x)}>
+          <i>{c?.score != null ? fmtNum(Math.round(c.score * 10) / 10) : c ? '·' : ''}</i>
+          <b>{fmtDate(x).replace(/\s.*/, '')}</b>
+        </span> })}
+      </div>
+    </div>
+    {earlier.length > 0 && <div className="tr-card">
+      <div className="tr-card-t">{t('Earlier check-ins')}</div>
+      {earlier.map(c => <div key={c.d} className={'tr-ci' + (c.pain ? ' hurt' : '')}>
+        <div className="tr-ci-h">
+          <span className="tr-line-t">{fmtDaysAgo(c.d, today)}</span>
+          {c.score != null && <span className={'tr-ci-score ' + toneOf(c)}>{fmtNum(c.score)}</span>}
+          {c.pain && <span className="tr-pill warn"><Icon name="bandage" />{t('Something hurts')}</span>}
+        </div>
+        <div className="tr-ci-v">{FORM_ORDER.filter(k => c[k] != null).map(k => <span key={k}>{formLabel(k)} <b>{c[k]}</b></span>)}</div>
+        {c.note && <div className="tr-ci-note">{c.note}</div>}
+      </div>)}
+      <p className="tr-foot" style={{ margin: '8px 0 0' }}>{t('Sleep and energy: 5 is great. Soreness and stress: 5 is a lot. The score is out of 5, higher is better.')}</p>
+    </div>}
+  </>
+}
+const FORM_ORDER = ['sleep', 'energy', 'sore', 'stress']
+const formLabel = k => ({ sleep: t('Sleep'), energy: t('Energy'), sore: t('Soreness'), stress: t('Stress') }[k])
+
 function Notes({ d }) {
   const days = Object.entries(d.notes?.days || {}).sort((a, b) => (a[0] < b[0] ? 1 : -1))
   if (!days.length) return <p className="tr-empty">{t('No notes in the last 90 days.')}</p>
@@ -217,7 +270,7 @@ function Activity({ d }) {
  * `d` is a projection (GET /api/trainer/member or /api/sharing/preview). The handlers are optional:
  * without them the view is read-only (the member's preview, a gym lead).
  */
-export default function TrainerMember({ d, onBack, onComment, onEdit, onLog, onAssign, onWeigh, onMeasure, onRemoveRoutine, onDisconnect, onMore, more, preview = false }) {
+export default function TrainerMember({ d, onBack, onComment, onEdit, onLog, onAssign, onWeigh, onMeasure, onRemoveRoutine, onDisconnect, onMore, onMessage, more, preview = false }) {
   const shared = useMemo(() => new Set(d.shared || []), [d])
   const tabs = useMemo(() => [
     { value: 'overview', label: t('Overview') },
@@ -240,6 +293,8 @@ export default function TrainerMember({ d, onBack, onComment, onEdit, onLog, onA
         <h2>{d.member?.name}</h2>
         <div className="sub">{preview ? t('This is exactly what they see.') : gym ? t('At {0}', gym.name) : t('Private client')}</div>
       </div>
+      {/* DRIVEN: the conversation with this client (views/Chat.jsx). */}
+      {onMessage && <Button size="sm" icon="chat" className="tr-dh-msg" onClick={onMessage}>{t('Message')}</Button>}
     </div>
     {tabs.length > 1 && <Segmented className="tr-tabs" options={tabs} value={tab} onChange={setTab} />}
     <div className="tr-pane" key={tab}>

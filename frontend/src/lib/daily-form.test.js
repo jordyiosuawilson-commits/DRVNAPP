@@ -19,9 +19,17 @@ const session = () => ({
 
 describe('reading and storing a check-in', () => {
   it('keeps 1 to 5 answers and drops anything else', () => {
-    expect(readForm({ sleep: 3, energy: 9, sore: 0, stress: '2', lighter: 'nap' })).toEqual({ sleep: 3, energy: null, sore: null, stress: null, lighter: null })
+    expect(readForm({ sleep: 3, energy: 9, sore: 0, stress: '2', lighter: 'nap' })).toEqual({ sleep: 3, energy: null, sore: null, stress: null, lighter: null, pain: false, note: null })
     expect(readForm({ _ts: 5 })).toBeNull()
     expect(readForm(null)).toBeNull()
+  })
+  it('keeps "something hurts" and the note for the coach, each a check-in on its own (DRIVEN)', () => {
+    expect(readForm({ pain: true })).toMatchObject({ pain: true, note: null, sleep: null })
+    expect(readForm({ note: '  left knee  ' })).toMatchObject({ pain: false, note: 'left knee' })
+    expect(readForm({ pain: 'yes', note: '   ' })).toBeNull()
+    expect(readForm({ note: 'x'.repeat(400) }).note).toHaveLength(300)
+    const map = withForm({}, '2026-12-05', { sore: 4, pain: true, note: 'Left knee on box jumps' }, 7)
+    expect(map['2026-12-05']).toEqual({ sore: 4, pain: true, note: 'Left knee on box jumps', _ts: 7 })
   })
   it('writes a stamped entry per day, and an empty answer clears the day', () => {
     let map = withForm({}, '2026-11-06', { sleep: 2, energy: 2, lighter: 'load' }, 100)

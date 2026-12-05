@@ -5,8 +5,9 @@ import { useEffect, useState } from 'react'
 import { t } from '../lib/i18n.js'
 import { Button, Segmented } from './ui.jsx'
 import Icon from './Icon.jsx'
-import { FORM_KEYS, isRough, sleepRatingOf } from '../lib/daily-form.js'
+import { FORM_KEYS, NOTE_MAX, isRough, sleepRatingOf } from '../lib/daily-form.js'
 import { fmtNum } from '../lib/format.js'
+import { featureOn } from '../lib/brand.js'
 
 // Each row: its icon, its question, and the words at both ends of the scale.
 export const FORM_ROWS = {
@@ -30,14 +31,28 @@ function Scale({ k, value, onChange }) {
   </div>
 }
 
+// DRIVEN (lib/brand.js coachCheckin): "Something hurts" and a note for the coach, under the four.
+function PainRow({ pain, note, onPain, onNote }) {
+  return <div className="dfc-pain">
+    <button type="button" className={'dfc-pain-t' + (pain ? ' on' : '')} aria-pressed={pain} onClick={() => onPain(!pain)}>
+      <Icon name="bandage" /><span>{t('Something hurts')}</span>{pain && <Icon name="check" />}
+    </button>
+    <textarea className="input dfc-note" rows={2} maxLength={NOTE_MAX} value={note}
+      placeholder={pain ? t('Where, and how bad? Your coach reads this.') : t('Anything your coach should know? (optional)')}
+      aria-label={t('Note for your coach')} onChange={e => onNote(e.target.value)} />
+  </div>
+}
+
 /**
  * `lighter`: which ways of going lighter this
  * session can take (['load', 'sets'], from lib/daily-form.js canGoLighter). `sleep`: a promise of
  * last night's sleep from the phone's health store ({ hours, platform } or null), to fill the sleep row.
  * `onDone({ form, lighter })` starts the workout; `onSkip()` starts it as planned.
+ * `saveOnly` (DRIVEN's Home card, a rest day): no workout to start, the button saves; `initial`
+ * fills the answers already given today, so they can be changed.
  */
-export default function DailyCheckin({ lighter = [], sleep = null, onDone, onSkip }) {
-  const [f, setF] = useState({ sleep: null, energy: null, sore: null, stress: null })
+export default function DailyCheckin({ lighter = [], sleep = null, onDone, onSkip, saveOnly = false, initial = null }) {
+  const [f, setF] = useState(() => ({ sleep: null, energy: null, sore: null, stress: null, pain: false, note: '', ...(initial || {}), note: initial?.note || '' }))
   const [hours, setHours] = useState(null)
   const [source, setSource] = useState(null)
   const [pick, setPick] = useState('planned')
@@ -54,8 +69,10 @@ export default function DailyCheckin({ lighter = [], sleep = null, onDone, onSki
   const options = [{ value: 'planned', label: t('As planned') },
     ...(lighter.includes('load') ? [{ value: 'load', label: t('10% lighter') }] : []),
     ...(lighter.includes('sets') ? [{ value: 'sets', label: t('One set fewer') }] : [])]
-  const answered = FORM_KEYS.some(k => f[k] != null)
-  const start = () => onDone({ form: f, lighter: rough && pick !== 'planned' ? pick : null })
+  const coach = featureOn('coachCheckin')
+  const answered = FORM_KEYS.some(k => f[k] != null) || (coach && (f.pain || f.note.trim() !== ''))
+  const form = coach ? f : { sleep: f.sleep, energy: f.energy, sore: f.sore, stress: f.stress }
+  const start = () => onDone({ form, lighter: !saveOnly && rough && pick !== 'planned' ? pick : null })
   const h = Math.floor(hours || 0), min = Math.round(((hours || 0) - h) * 60)
   return <div className="dfc">
     <h3>{t('How are you today?')}</h3>
@@ -66,15 +83,18 @@ export default function DailyCheckin({ lighter = [], sleep = null, onDone, onSki
         {t('{0} last night, from {1}', min ? t('{0} h {1} min', fmtNum(h), fmtNum(min)) : t('{0} h', fmtNum(h)), source === 'ios' ? t('Apple Health') : t('Health Connect'))}
       </div>}
     </div>)}
-    {rough && <div className="dfc-light" role="group" aria-label={t('Take it easier today?')}>
+    {coach && <PainRow pain={f.pain} note={f.note} onPain={set('pain')} onNote={set('note')} />}
+    {rough && !saveOnly && <div className="dfc-light" role="group" aria-label={t('Take it easier today?')}>
       <div className="dfc-light-t">{t('Rough one. Take it easier today?')}</div>
       <Segmented className="seg-inline" options={options} value={pick} onChange={setPick} />
       <div className="small muted">{pick === 'planned'
         ? t('Your call. Nothing changes unless you pick it.')
         : t('Just today. This session sits out of progression, so your next targets stay put.')}</div>
     </div>}
-    <Button variant="primary" icon="play" onClick={start}>{answered ? t('Start workout') : t('Start without answering')}</Button>
+    {saveOnly
+      ? <Button variant="primary" icon="check" onClick={start} disabled={!answered}>{t('Save check-in')}</Button>
+      : <Button variant="primary" icon="play" onClick={start}>{answered ? t('Start workout') : t('Start without answering')}</Button>}
     <div style={{ height: 8 }} />
-    <Button variant="ghost" className="dim" onClick={onSkip}>{t('Skip for today')}</Button>
+    <Button variant="ghost" className="dim" onClick={onSkip}>{saveOnly ? t('Cancel') : t('Skip for today')}</Button>
   </div>
 }

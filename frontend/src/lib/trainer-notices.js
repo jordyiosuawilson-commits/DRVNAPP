@@ -11,5 +11,7 @@ export const TRAINER_PUSH = {
   suggest: { title: '{0} has an idea for you', body: 'Take it or leave it in Trainer & gym.' },
   comment: { title: '{0} left you a note', body: '' },
   offer: { title: '{0} left {1}', body: 'Keep training together privately? You have 30 days to decide.' },
+  // DRIVEN chat (api/trainers/chat.js): the body is the message itself, never translated.
+  message: { title: 'Message from {0}', body: '' },
 }
 export const NOTICE_KINDS = Object.keys(TRAINER_PUSH)

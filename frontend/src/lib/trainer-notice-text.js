@@ -12,6 +12,7 @@ export function noticeText(kind, names = []) {
     case 'change': return { title: t('{0} updated your training', a), body: t('Have a look. If it is not for you, undo is one tap in Trainer & gym.') }
     case 'suggest': return { title: t('{0} has an idea for you', a), body: t('Take it or leave it in Trainer & gym.') }
     case 'comment': return { title: t('{0} left you a note', a), body: '' }
+    case 'message': return { title: t('Message from {0}', a), body: '' }
     case 'offer': return { title: t('{0} left {1}', a, b), body: t('Keep training together privately? You have 30 days to decide.') }
     default: return { title: kind || '', body: '' }
   }

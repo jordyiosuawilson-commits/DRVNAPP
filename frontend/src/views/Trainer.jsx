@@ -23,6 +23,7 @@ import Icon from '../components/Icon.jsx'
 import TrainerMember, { Avatar, FlagPill } from '../components/TrainerMember.jsx'
 import { InviteSheet, GymCodeSheet, AssignSheet, CommentSheet, WeighSheet, WorkoutEditSheet, WorkoutAddSheet, MeasureSheet } from '../components/TrainerSheets.jsx'
 import { featureOn } from '../lib/brand.js'
+import { chatOn, getThreads } from '../lib/chat-api.js'
 
 // Held for this visit of the dashboard only (never stored): going from the list to a member and
 // back does not fetch the list again for a few seconds.
@@ -61,7 +62,7 @@ function metaLine(s, today) {
   return parts.join(' · ')
 }
 
-function MemberRow({ m, today, selecting, picked, onPick, onOpen, current, showGym }) {
+function MemberRow({ m, today, selecting, picked, onPick, onOpen, current, showGym, unread = 0 }) {
   const hold = useRef(null)
   const start = () => { clearTimeout(hold.current); hold.current = setTimeout(() => { hold.current = 'fired'; onPick(m, true) }, 450) }
   const end = () => { if (hold.current !== 'fired') clearTimeout(hold.current) }
@@ -80,6 +81,7 @@ function MemberRow({ m, today, selecting, picked, onPick, onOpen, current, showG
         <span className="tr-row-s">{m.paused ? t('Paused for now. Nothing is shared while it is.') : metaLine(m.summary, today)}{showGym ? ' · ' + (m.gym ? m.gym.name : t('Private client')) : ''}</span>
         {!m.paused && flags.length > 0 && <span className="tr-flags">{flags.slice(0, 2).map(f => <FlagPill key={f.kind} f={f} exNames={m.exNames} />)}{flags.length > 2 && <span className="tr-pill more">+{flags.length - 2}</span>}</span>}
       </span>
+      {unread > 0 && <span className="chat-badge" aria-label={t('{0} unread', unread)}>{unread > 99 ? '99+' : unread}</span>}
       {!m.paused && <WeekDots week={m.summary?.week} />}
       {!selecting && <Icon name="chevronRight" className="tr-row-c" />}
     </button>
@@ -104,6 +106,15 @@ function Requests({ overview, reload }) {
 
 function MemberList({ list, overview, reload, selected, setSelected, openMember, currentId, loading }) {
   const openSheet = useUI(s => s.openSheet)
+  const nav = useNavigate()
+  // DRIVEN: who wrote and is waiting for an answer (views/Chat.jsx), asked again with the list.
+  const chat = chatOn(useStore(s => s.config), useStore(s => s.user))
+  const [unread, setUnread] = useState({})
+  useEffect(() => {
+    if (!chat) return
+    getThreads().then(r => setUnread(Object.fromEntries((r.threads || []).filter(x => x.role === 'client' && x.unread).map(x => [x.with.id, x.unread])))).catch(() => {})
+  }, [chat, list])
+  const unreadAll = Object.values(unread).reduce((a, b) => a + b, 0)
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState('attention')
   const [filter, setFilter] = useState('all')
@@ -125,6 +136,9 @@ function MemberList({ list, overview, reload, selected, setSelected, openMember,
       <div><h1>{t('Trainer')}</h1><div className="sub">{n ? t('{0} people trust you with their training', n) : t('Nobody connected yet')}</div></div>
       <div className="hdr-actions">
         {n > 0 && <Button size="sm" variant="plain" onClick={selecting ? stop : () => setSelecting(true)}>{selecting ? t('Done') : t('Select')}</Button>}
+        {chat && n > 0 && <button className="iconbtn chat-btn" onClick={() => nav('/chat')} aria-label={unreadAll ? t('Messages, {0} unread', unreadAll) : t('Messages')}>
+          <Icon name="chat" />{unreadAll > 0 && <span className="chat-dot" aria-hidden="true" />}
+        </button>}
         <button className="iconbtn" onClick={invite} aria-label={t('Connect a member')}><Icon name="qr" /></button>
       </div>
     </div>
@@ -149,7 +163,7 @@ function MemberList({ list, overview, reload, selected, setSelected, openMember,
     {n > 0 && !shown.length && <p className="tr-empty">{t('Nobody here with that. Try another filter.')}</p>}
     <div className="tr-rows">
       {shown.map(m => <MemberRow key={m.grantId} m={m} today={today} selecting={selecting} picked={selected.includes(m.member.id)} showGym={mixed}
-        onPick={pick} onOpen={openMember} current={currentId === m.member.id} />)}
+        onPick={pick} onOpen={openMember} current={currentId === m.member.id} unread={unread[m.member.id] || 0} />)}
     </div>
     {selecting && <div className="tr-bulk" role="toolbar" aria-label={t('Selected members')}>
       <span>{t('{0} selected', chosen.length)}</span>
@@ -219,6 +233,8 @@ function GymView({ gymId, openMember }) {
 const recentIds = d => [...new Set((d.workouts?.list || []).flatMap(w => w.entries.map(e => String(e.id))))]
 
 function Detail({ id, entry, onBack, reloadList }) {
+  const config = useStore(s => s.config)
+  const user = useStore(s => s.user)
   const toast = useUI(s => s.toast)
   const openSheet = useUI(s => s.openSheet)
   const nav = useNavigate()
@@ -254,7 +270,8 @@ function Detail({ id, entry, onBack, reloadList }) {
     onLog={writable('workouts') && mine ? () => openSheet(close => <WorkoutAddSheet member={member} recent={recentIds(d)} customEx={d.customEx} unit={d.unit} level={levels.workouts} close={close} done={load} />) : null}
     onMeasure={featureOn('measurements') && writable('measurements') && mine ? () => openSheet(close => <MeasureSheet member={member} level={levels.measurements} close={close} done={load} />) : null}
     onRemoveRoutine={writable('plans') && mine ? removeRoutine : null}
-    onDisconnect={mine ? disconnect : null} />
+    onDisconnect={mine ? disconnect : null}
+    onMessage={mine && chatOn(config, user) ? () => nav('/chat/' + member.id, { state: { back: '/trainer/m/' + member.id } }) : null} />
 }
 
 export default function TrainerPage() {

@@ -21,6 +21,7 @@
  * server's own sync path (`state.write`, the stamps of PUT /api/data). Every check is permissions.js,
  * read fresh on each request, and a member nobody may see answers 404, never 403. */
 import { OrgError } from './org-store.js';
+import { addWorkoutNote } from './chat.js';
 import { CATEGORY_IDS, cleanScopes, rank } from './scopes.js';
 import { summarize, project, customNames, progressPhotos } from './projections.js';
 import { cleanOps, applyOps, applyRestores, fingerprintOf, OpError, OP_CATEGORY, customCopy, routineCopy } from './ops.js';
@@ -30,7 +31,7 @@ const DAY = 86400000;
 const isISO = d => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d + 'T00:00:00Z'));
 const UNDO_DAYS = 30;
 
-export function dashboardRoutes({ json, readBody, userById, audit, org, perms, log, budgets, notify, nutrition, state, origin, helpers, media = null }) {
+export function dashboardRoutes({ json, readBody, userById, audit, org, perms, log, budgets, notify, nutrition, state, origin, helpers, media = null, chat = null }) {
   const { guard, nameOf, person, gymCard, pausedWhy, consentBody, text, idOf } = helpers;
   const nowMs = () => Date.now();
 
@@ -132,7 +133,8 @@ export function dashboardRoutes({ json, readBody, userById, audit, org, perms, l
         for (const c of CATEGORY_IDS) { const r = perms.can(user, 'view', { memberId: m.id }, c); levels[c] = r.ok && r.via === g.id ? r.level : 'off'; }
         const S = paused ? null : state.read(m.id);
         const sum = summarize(S, levels, { today, inactiveDays, pending: pendingFrom(m.id, user.id) });
-        if (!paused && levels.metrics !== 'off') lookedAt(m.id, { kind: 'trainer', id: user.id, name: user.name }, ['metrics']);
+        // The row reads key numbers and (DRIVEN) the latest check-in: each one a look in the member's log.
+        if (!paused) lookedAt(m.id, { kind: 'trainer', id: user.id, name: user.name }, ['metrics', 'checkins'].filter(c => levels[c] !== 'off'));
         members.push({ grantId: g.id, member: person(m.id), gym: g.gymId ? { id: g.gymId, name: org.gym(g.gymId)?.name || '' } : null,
           levels, paused, since: g.created, summary: sum, exNames: S ? prNames(S, sum) : [] });
       }
@@ -286,6 +288,11 @@ export function dashboardRoutes({ json, readBody, userById, audit, org, perms, l
       const by = actorOf(user, may.via);
       const item = log.addInbox(member.id, { kind: 'comment', from: by, grantId: may.via, workoutId: String(body.workoutId), workout: { d: w.d, name: String(w.name || '').slice(0, 80) }, text: msg });
       log.append(member.id, { ev: 'trainer.comment', actor: by, cat: 'workouts' });
+      // DRIVEN: the note lands in their chat too, on that session, so they can answer it there.
+      // Only for the trainer's own connection: a gym lead's look is not a conversation.
+      if (chat && org.get().grants.some(g => g.kind === 'trainer' && g.status === 'active' && g.memberId === member.id && g.granteeId === user.id)) {
+        try { addWorkoutNote(chat, { memberId: member.id, coachId: user.id, text: msg, workout: { id: body.workoutId, d: w.d, name: w.name } }); } catch (e) { console.error('chat', e.message); }
+      }
       notify.push(member.id, 'comment', [user.name], msg);
       json(res, 200, { ok: true, id: item.id });
     }),

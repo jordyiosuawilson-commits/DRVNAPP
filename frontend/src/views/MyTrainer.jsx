@@ -3,7 +3,7 @@
 // The member decides, the server enforces: every change here is a request the server checks, and
 // counts from the trainer's very next request. Only shown with config.trainers (TRAINERS=on).
 import { useEffect, useRef, useState } from 'react'
-import { useLocation } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
 import { t, baseLang } from '../lib/i18n.js'
@@ -20,9 +20,10 @@ import Icon from '../components/Icon.jsx'
 import { getInbox, answerItem, markSeen, undoChange, previewGrant, changeLines, trainerError } from '../lib/trainer-api.js'
 import { noticeText } from '../lib/trainer-notice-text.js'
 import TrainerMember from '../components/TrainerMember.jsx'
+import { chatOn } from '../lib/chat-api.js'
 
-const ICON = { metrics: 'gauge', workouts: 'dumbbell', plans: 'calendar', bodyweight: 'scale', measurements: 'ruler', photos: 'image', notes: 'pencil', nutrition: 'heart' }
-const TINT = { metrics: 'var(--blue)', workouts: 'var(--green)', plans: 'var(--orange)', bodyweight: 'var(--teal)', measurements: 'var(--indigo)', photos: 'var(--pink)', notes: 'var(--yellow)', nutrition: 'var(--red)' }
+const ICON = { metrics: 'gauge', workouts: 'dumbbell', plans: 'calendar', bodyweight: 'scale', measurements: 'ruler', photos: 'image', notes: 'pencil', nutrition: 'heart', checkins: 'moon' }
+const TINT = { metrics: 'var(--blue)', workouts: 'var(--green)', plans: 'var(--orange)', bodyweight: 'var(--teal)', measurements: 'var(--indigo)', photos: 'var(--pink)', notes: 'var(--yellow)', nutrition: 'var(--red)', checkins: 'var(--indigo)' }
 
 // One row per category. `cap` keeps the gym lead row at See; `ceiling` keeps it under the trainer's.
 function ScopeRows({ scopes, onChange, cap = 'apply', ceiling }) {
@@ -148,6 +149,9 @@ export default function MyTrainerPage() {
   const toast = useUI(s => s.toast)
   const openSheet = useUI(s => s.openSheet)
   const loc = useLocation()
+  const nav = useNavigate()
+  // DRIVEN: write to a coach you are connected with (views/Chat.jsx).
+  const chat = chatOn(useStore(s => s.config), useStore(s => s.user))
   const [d, setD] = useState(null)
   const [err, setErr] = useState(null)
   const [log, setLog] = useState(null)
@@ -256,6 +260,7 @@ export default function MyTrainerPage() {
             : <Row title={shareLine(c.lead.scopes)} />}
         </Section>}
         <Section>
+          {c.status === 'active' && chat && c.trainer?.id && <Row icon="chat" iconTint="var(--acc)" title={t('Message {0}', name)} accessory="chevron" onClick={() => nav('/chat/' + c.trainer.id, { state: { back: '/settings/trainer' } })} />}
           {c.status === 'active' && <Row icon="magnifier" iconTint="var(--blue)" title={t('See what {0} sees', name)} accessory="chevron" onClick={() => preview(c)} />}
           <Row icon="signOut" iconTint="var(--red)" title={t('Disconnect')} danger onClick={() => disconnect(c, name)} />
         </Section>

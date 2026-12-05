@@ -16,12 +16,16 @@ export const CATEGORIES = [
   { id: 'photos', max: 'view' },
   { id: 'notes', max: 'view' },
   { id: 'nutrition', max: 'view' },
+  // DRIVEN: the daily check-in (sleep, energy, soreness, stress, and anything that hurts).
+  { id: 'checkins', max: 'view' },
 ];
 export const CATEGORY_IDS = CATEGORIES.map(c => c.id);
 const MAX = Object.fromEntries(CATEGORIES.map(c => [c.id, c.max]));
 
 // What the consent screen starts with (design 3.2). The member sees and can change all of it.
-export const TRAINER_DEFAULTS = { metrics: 'view', workouts: 'view', plans: 'suggest', bodyweight: 'view', measurements: 'off', photos: 'off', notes: 'off', nutrition: 'off' };
+// DRIVEN is 1:1 coaching: the coach writes the plan (Change directly, every change undoable for
+// 30 days), reads the session notes and the daily check-in. The member still decides each one.
+export const TRAINER_DEFAULTS = { metrics: 'view', workouts: 'view', plans: 'apply', bodyweight: 'view', measurements: 'off', photos: 'off', notes: 'view', nutrition: 'off', checkins: 'view' };
 
 /** A clean scope map: every category present, unknown keys dropped, each level capped at what
  *  the category allows and at `cap` (the lead row never goes past view). */

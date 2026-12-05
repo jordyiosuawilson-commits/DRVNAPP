@@ -127,6 +127,7 @@ import { offlineBuild } from '../lib/build-caps.js'
 import NetworkLogPage, { NetworkLogRow } from './NetworkLog.jsx'
 import ReminderSounds from '../components/ReminderSounds.jsx'
 import DisplayRows from '../components/DisplayRows.jsx'
+import { checkinWanted } from '../lib/daily-form.js'
 
 /* Settings (v1.3.11). The root is one screen: an account card, a row per page under four headings
    (/settings/<page>), and a search over every row. Rare things live one level further down
@@ -735,11 +736,11 @@ export default function Settings({ page = null, find = null, via = null, entryKe
         {/* The daily-form check-in (v1.4.5, lib/daily-form.js): asked once on its own, then this. */}
         {on('health') && <Row icon="moon" iconTint="var(--indigo)" title={t('Daily check-in')}
           subtitle={t('Sleep, energy, soreness and stress in four taps before you train. On a rough day it offers to go lighter.')}>
-          <Switch aria-label={t('Daily check-in')} checked={S.dailyForm === true} onChange={v => update(s => { s.dailyForm = v })} />
+          <Switch aria-label={t('Daily check-in')} checked={checkinWanted(S)} onChange={v => update(s => { s.dailyForm = v })} />
         </Row>}
         {/* #1535: a workout started on the Apple Watch or Wear OS watch asks a short check-in first.
             On by default once the check-in is (lib/daily-form.js watchCheckinOn). */}
-        {on('health') && MOBILE && S.dailyForm === true && <Row icon="watch" iconTint="var(--indigo)" title={t('Ask on the watch too')}
+        {on('health') && MOBILE && checkinWanted(S) && <Row icon="watch" iconTint="var(--indigo)" title={t('Ask on the watch too')}
           subtitle={t('Starting from your wrist? Three quick taps there first, once a day.')}>
           <Switch aria-label={t('Ask on the watch too')} checked={S.dailyFormWatch !== false}
             onChange={v => update(s => { if (v) delete s.dailyFormWatch; else s.dailyFormWatch = false })} />

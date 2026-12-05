@@ -9,7 +9,7 @@ import { fmtNum, todayISO } from '../lib/format.js'
 import { MOBILE, nativePlatform } from '../lib/mobile.js'
 import { loadHealth, onHealthChange } from '../lib/health-sync.js'
 import { vitalsSummary } from '../lib/vitals.js'
-import { formDays, formScore, offerCheckin } from '../lib/daily-form.js'
+import { formDays, formScore, offerCheckin, checkinWanted } from '../lib/daily-form.js'
 import { useStore } from '../store/useStore.js'
 import { Button } from './ui.jsx'
 import { formInsights, insightProgress, workoutPerformance } from '../lib/form-insights.js'
@@ -79,10 +79,10 @@ export default function DailyFormCard({ S }) {
   const offer = offerCheckin(S)
   // The comparison reads every workout (about 120 ms over 2,000 of them), so only for the card that
   // shows it: not for the one-time offer, not when the card is not there at all.
-  const needPerf = days.length > 0 || !!anyVital || S.dailyForm === true
+  const needPerf = days.length > 0 || !!anyVital || checkinWanted(S)
   const perf = useMemo(() => (needPerf ? cachedPerformance(S) : []), [needPerf, S.workouts, S.unit, S.oneRmFormula, S.volumeWarmups, S.volumeBodyweight, S.bodyweight]) // eslint-disable-line react-hooks/exhaustive-deps
   const insights = useMemo(() => (needPerf ? formInsights(S, { vitals, perf }) : []), [needPerf, perf, S.dayForm, vitals]) // eslint-disable-line react-hooks/exhaustive-deps
-  if (!days.length && !anyVital && S.dailyForm !== true && !offer) return null
+  if (!days.length && !anyVital && !checkinWanted(S) && !offer) return null
   // Asked once, here and never on Start: switched on, the check-in opens before the next workout.
   const setOn = v => useStore.getState().update(s => { s.dailyForm = v })
   if (offer && !days.length && !anyVital) return <div className="card dform-card" data-daily-form="offer">

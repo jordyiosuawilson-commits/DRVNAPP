@@ -82,6 +82,39 @@ function weightTrend(S, today, days = 14) {
   return { last: num(last.w), d: last.d, delta: from.length ? Math.round((num(last.w) - num(from[0].w)) * 10) / 10 : null, days };
 }
 
+/* ---------- the daily check-in (DRIVEN) ---------- */
+// S.dayForm = { iso: { sleep, energy, sore, stress, pain?, note?, lighter?, _ts } }, each answer 1
+// to 5 (frontend/src/lib/daily-form.js). Sleep and energy: 5 is great; soreness and stress: 5 is a
+// lot of it. The score turns those two round, as the app does, so 1 is a rough day and 5 a great one.
+const FORM_KEYS = ['sleep', 'energy', 'sore', 'stress'];
+const INVERTED = new Set(['sore', 'stress']);
+export const ROUGH_AT = 2.5;
+const rating = v => (Number.isInteger(v) && v >= 1 && v <= 5 ? v : null);
+
+/** One stored check-in as the coach reads it, or null when it holds nothing. */
+export function readCheckin(e) {
+  if (!e || typeof e !== 'object' || Array.isArray(e)) return null;
+  const out = {};
+  for (const k of FORM_KEYS) { const v = rating(e[k]); if (v != null) out[k] = v; }
+  if (e.pain === true) out.pain = true;
+  const note = str(e.note, 300).trim();
+  if (note) out.note = note;
+  if (!Object.keys(out).length) return null;
+  const vals = FORM_KEYS.filter(k => out[k] != null).map(k => (INVERTED.has(k) ? 6 - out[k] : out[k]));
+  if (vals.length) out.score = Math.round(vals.reduce((a, b) => a + b, 0) / vals.length * 100) / 100;
+  // Two answers at least before a day is called rough: one low number is not a pattern.
+  out.rough = vals.length >= 2 && out.score <= ROUGH_AT;
+  return out;
+}
+
+/** The check-ins of the last `days` days up to `today`, newest first: [{ d, sleep, …, score, rough }]. */
+export function checkinsOf(S, today, days = 60) {
+  const map = S?.dayForm && typeof S.dayForm === 'object' && !Array.isArray(S.dayForm) ? S.dayForm : {};
+  const from = addDays(today, -(days - 1));
+  return Object.keys(map).filter(d => isISO(d) && d >= from && d <= today).sort().reverse()
+    .map(d => { const c = readCheckin(map[d]); return c ? { d, ...c } : null; }).filter(Boolean);
+}
+
 /* ---------- one row of the member list ---------- */
 /** Last workout, streak, this week and the flags, each only where its category is shared.
  *  `pending` is how many suggestions the member has not answered yet. */
@@ -111,6 +144,15 @@ export function summarize(S, levels, { today, inactiveDays = 7, pending = 0 } = 
       out.weight = tr;
       if (tr.delta != null && Math.abs(tr.delta) >= 1) out.flags.push({ kind: 'weight', delta: tr.delta, days: tr.days });
     }
+  }
+  if (on(levels, 'checkins')) {
+    const recent = checkinsOf(S, today, 3);
+    const last = recent[0] || null;
+    out.checkin = last ? { d: last.d, ...(last.score != null ? { score: last.score } : {}), rough: last.rough, ...(last.pain ? { pain: true } : {}) } : null;
+    // Today's or yesterday's answers only: an old rough day is history, not news.
+    if (last && last.d >= addDays(today, -1) && last.rough) out.flags.push({ kind: 'rough', d: last.d, score: last.score });
+    const hurt = recent.find(c => c.pain);
+    if (hurt) out.flags.push({ kind: 'pain', d: hurt.d });
   }
   if (pending > 0) out.flags.push({ kind: 'pending', n: pending });
   out.unit = S.unit === 'lb' ? 'lb' : 'kg';
@@ -279,6 +321,7 @@ export function project(S, levels, { today, before = null, limit = 20, nutrition
     out.photos = { count: ph.length, last: ph.length ? ph[ph.length - 1].d : null, items: ph.slice(-60).reverse() };
   }
   if (on(levels, 'nutrition')) out.nutrition = nutrition || { status: 'not-linked' };
+  if (on(levels, 'checkins')) out.checkins = { days: checkinsOf(S, today, 60) };
   out.customEx = customNames(S, [...exIds]);
   return out;
 }

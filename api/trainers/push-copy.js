@@ -29,6 +29,10 @@ export const TRAINER_COPY = {
     "offer": {
       "title": "{0} left {1}",
       "body": "Keep training together privately? You have 30 days to decide."
+    },
+    "message": {
+      "title": "Message from {0}",
+      "body": ""
     }
   },
   "ar": {
@@ -59,6 +63,10 @@ export const TRAINER_COPY = {
     "offer": {
       "title": "{0} غادر {1}",
       "body": "هل تواصلون التدريب معًا بشكل خاص؟ أمامك 30 يومًا للقرار."
+    },
+    "message": {
+      "title": "Message from {0}",
+      "body": ""
     }
   },
   "bn": {
@@ -89,6 +97,10 @@ export const TRAINER_COPY = {
     "offer": {
       "title": "{0} {1} ছেড়ে গেছেন",
       "body": "একসঙ্গে ব্যক্তিগতভাবে ট্রেনিং চালিয়ে যাবেন? সিদ্ধান্ত নিতে ৩০ দিন সময় আছে।"
+    },
+    "message": {
+      "title": "Message from {0}",
+      "body": ""
     }
   },
   "cs": {
@@ -119,6 +131,10 @@ export const TRAINER_COPY = {
     "offer": {
       "title": "{0} opustil(a): {1}",
       "body": "Trénovat spolu dál soukromě? Na rozhodnutí máš 30 dní."
+    },
+    "message": {
+      "title": "Message from {0}",
+      "body": ""
     }
   },
   "da": {
@@ -149,6 +165,10 @@ export const TRAINER_COPY = {
     "offer": {
       "title": "{0} forlod {1}",
       "body": "Fortsætte med at træne sammen privat? Du har 30 dage til at beslutte dig."
+    },
+    "message": {
+      "title": "Message from {0}",
+      "body": ""
     }
   },
   "de": {
@@ -179,6 +199,10 @@ export const TRAINER_COPY = {
     "offer": {
       "title": "{0} hat {1} verlassen",
       "body": "Zusammen privat weitertrainieren? Du hast 30 Tage Zeit, dich zu entscheiden."
+    },
+    "message": {
+      "title": "Message from {0}",
+      "body": ""
     }
   },
   "es": {
@@ -209,6 +233,10 @@ export const TRAINER_COPY = {
     "offer": {
       "title": "{0} dejó {1}",
       "body": "¿Seguir entrenando juntos en privado? Tienes 30 días para decidir."
+    },
+    "message": {
+      "title": "Message from {0}",
+      "body": ""
     }
   },
   "fa": {
@@ -239,6 +267,10 @@ export const TRAINER_COPY = {
     "offer": {
       "title": "{0} از {1} رفت",
       "body": "خصوصی با هم تمرین را ادامه دهید؟ ۳۰ روز وقت داری تصمیم بگیری."
+    },
+    "message": {
+      "title": "Message from {0}",
+      "body": ""
     }
   },
   "fr": {
@@ -269,6 +301,10 @@ export const TRAINER_COPY = {
     "offer": {
       "title": "{0} a quitté {1}",
       "body": "Continuer à vous entraîner ensemble en privé ? Tu as 30 jours pour décider."
+    },
+    "message": {
+      "title": "Message from {0}",
+      "body": ""
     }
   },
   "hi": {
@@ -299,6 +335,10 @@ export const TRAINER_COPY = {
     "offer": {
       "title": "{0} ने {1} छोड़ा",
       "body": "क्या साथ में निजी तौर पर ट्रेनिंग जारी रखनी है? फ़ैसले के लिए आपके पास 30 दिन हैं।"
+    },
+    "message": {
+      "title": "Message from {0}",
+      "body": ""
     }
   },
   "hu": {
@@ -329,6 +369,10 @@ export const TRAINER_COPY = {
     "offer": {
       "title": "{0} elhagyta ezt: {1}",
       "body": "Együtt edzenétek tovább, privátban? 30 napod van dönteni."
+    },
+    "message": {
+      "title": "Message from {0}",
+      "body": ""
     }
   },
   "id": {
@@ -359,6 +403,10 @@ export const TRAINER_COPY = {
     "offer": {
       "title": "{0} meninggalkan {1}",
       "body": "Lanjut berlatih bersama secara pribadi? Kamu punya 30 hari untuk memutuskan."
+    },
+    "message": {
+      "title": "Message from {0}",
+      "body": ""
     }
   },
   "it": {
@@ -389,6 +437,10 @@ export const TRAINER_COPY = {
     "offer": {
       "title": "{0} ha lasciato {1}",
       "body": "Continuare ad allenarvi insieme in privato? Hai 30 giorni per decidere."
+    },
+    "message": {
+      "title": "Message from {0}",
+      "body": ""
     }
   },
   "ja": {
@@ -419,6 +471,10 @@ export const TRAINER_COPY = {
     "offer": {
       "title": "{0}が{1}を退出しました",
       "body": "このまま個人的に一緒にトレーニングを続けますか？決めるまで30日あります。"
+    },
+    "message": {
+      "title": "Message from {0}",
+      "body": ""
     }
   },
   "ko": {
@@ -449,6 +505,10 @@ export const TRAINER_COPY = {
     "offer": {
       "title": "{0} 님이 {1}에서 나갔어요",
       "body": "함께 비공개로 계속 운동할까요? 정할 시간은 30일이에요."
+    },
+    "message": {
+      "title": "Message from {0}",
+      "body": ""
     }
   },
   "lt": {
@@ -479,6 +539,10 @@ export const TRAINER_COPY = {
     "offer": {
       "title": "{0} išėjo iš {1}",
       "body": "Tęsti treniruotes kartu asmeniškai? Apsispręsti turite 30 dienų."
+    },
+    "message": {
+      "title": "Message from {0}",
+      "body": ""
     }
   },
   "pl": {
@@ -509,6 +573,10 @@ export const TRAINER_COPY = {
     "offer": {
       "title": "{0} opuścił(a): {1}",
       "body": "Trenować dalej razem, prywatnie? Masz 30 dni na decyzję."
+    },
+    "message": {
+      "title": "Message from {0}",
+      "body": ""
     }
   },
   "pt": {
@@ -539,6 +607,10 @@ export const TRAINER_COPY = {
     "offer": {
       "title": "{0} saiu de {1}",
       "body": "Continuar a treinar juntos em privado? Tens 30 dias para decidir."
+    },
+    "message": {
+      "title": "Message from {0}",
+      "body": ""
     }
   },
   "pt-BR": {
@@ -569,6 +641,10 @@ export const TRAINER_COPY = {
     "offer": {
       "title": "{0} saiu de {1}",
       "body": "Continuar treinando juntos em particular? Você tem 30 dias para decidir."
+    },
+    "message": {
+      "title": "Message from {0}",
+      "body": ""
     }
   },
   "ru": {
@@ -599,6 +675,10 @@ export const TRAINER_COPY = {
     "offer": {
       "title": "{0} вышел(ла) из {1}",
       "body": "Продолжить тренироваться вместе в частном порядке? На решение у тебя 30 дней."
+    },
+    "message": {
+      "title": "Message from {0}",
+      "body": ""
     }
   },
   "sv": {
@@ -629,6 +709,10 @@ export const TRAINER_COPY = {
     "offer": {
       "title": "{0} lämnade {1}",
       "body": "Fortsätta träna tillsammans privat? Du har 30 dagar på dig att bestämma."
+    },
+    "message": {
+      "title": "Message from {0}",
+      "body": ""
     }
   },
   "th": {
@@ -659,6 +743,10 @@ export const TRAINER_COPY = {
     "offer": {
       "title": "{0} ออกจาก {1}",
       "body": "ฝึกด้วยกันแบบส่วนตัวต่อไหม คุณมีเวลา 30 วันตัดสินใจ"
+    },
+    "message": {
+      "title": "Message from {0}",
+      "body": ""
     }
   },
   "tr": {
@@ -689,6 +777,10 @@ export const TRAINER_COPY = {
     "offer": {
       "title": "{0} {1} salonundan ayrıldı",
       "body": "Birlikte özel olarak antrenmana devam edelim mi? Karar vermek için 30 günün var."
+    },
+    "message": {
+      "title": "Message from {0}",
+      "body": ""
     }
   },
   "uk": {
@@ -719,6 +811,10 @@ export const TRAINER_COPY = {
     "offer": {
       "title": "{0} вийшов(ла) з {1}",
       "body": "Продовжити тренуватися разом приватно? На рішення в тебе 30 днів."
+    },
+    "message": {
+      "title": "Message from {0}",
+      "body": ""
     }
   },
   "vi": {
@@ -749,6 +845,10 @@ export const TRAINER_COPY = {
     "offer": {
       "title": "{0} đã rời {1}",
       "body": "Tiếp tục tập cùng nhau một cách riêng tư? Bạn có 30 ngày để quyết định."
+    },
+    "message": {
+      "title": "Message from {0}",
+      "body": ""
     }
   },
   "zh": {
@@ -779,6 +879,10 @@ export const TRAINER_COPY = {
     "offer": {
       "title": "{0}离开了{1}",
       "body": "要继续私下一起训练吗？你有 30 天来决定。"
+    },
+    "message": {
+      "title": "Message from {0}",
+      "body": ""
     }
   },
   "zh-TW": {
@@ -809,6 +913,10 @@ export const TRAINER_COPY = {
     "offer": {
       "title": "{0}離開了{1}",
       "body": "要繼續私下一起訓練嗎？你有 30 天來決定。"
+    },
+    "message": {
+      "title": "Message from {0}",
+      "body": ""
     }
   }
 };

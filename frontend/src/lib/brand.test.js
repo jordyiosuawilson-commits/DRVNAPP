@@ -1,8 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, afterEach } from 'vitest'
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
-import { FEATURES, featureOn } from './brand.js'
+import { FEATURES, featureOn, DRIVEN_CHOICES } from './brand.js'
 import { visibleStatsLinks } from './page-layout.js'
 import { reminderKeys } from '../components/CheckinReminder.jsx'
 
@@ -11,11 +9,10 @@ const S = { modules: {}, measurementEnabled: null, customMeasurements: [] }
 describe('DRIVEN features', () => {
   afterEach(() => { FEATURES.measurements = true })
 
-  it('ships with body measurements off', () => {
-    // test-setup.js switched it on for the suite, so read the file's own default.
-    const src = readFileSync(resolve(process.cwd(), 'src/lib/brand.js'), 'utf8')
-    expect(src).toMatch(/^\s*measurements: false,$/m)
-    expect(FEATURES.measurements).toBe(true) // the suite's override
+  it('DRIVEN drops body measurements and asks the coach check-in', () => {
+    expect(DRIVEN_CHOICES).toEqual({ measurements: false, coachCheckin: true })
+    // The suite itself runs with openGym's answers (test-setup.js).
+    expect(FEATURES).toEqual({ measurements: true, coachCheckin: false })
   })
 
   it('drops measurements from the Stats links and the reminders when off', () => {

@@ -27,6 +27,7 @@ import { isWarmupRow, hasCompletedWork } from './workout-model.js'
 import { setSessionNoProg } from './session-noprog.js'
 import { isOn } from './modules.js'
 import { setDailyFormSource } from './deload-cycle.js'
+import { featureOn } from './brand.js'
 
 export const FORM_KEYS = ['sleep', 'energy', 'sore', 'stress']
 // The two that read the other way round: 5 is bad.
@@ -39,13 +40,20 @@ export const LIGHTER_PCT = 10
 const isMap = v => !!v && typeof v === 'object' && !Array.isArray(v)
 const rating = v => (Number.isInteger(v) && v >= 1 && v <= 5 ? v : null)
 
-/** A stored entry read back: { sleep, energy, sore, stress, lighter } with what is missing as null, or null for none. */
+// DRIVEN: a check-in can also say something hurts (`pain: true`) and carry a short note for the
+// coach ("left knee on box jumps"). Either one alone is a check-in too.
+export const NOTE_MAX = 300
+const noteOf = v => (typeof v === 'string' ? v.trim().slice(0, NOTE_MAX) : '')
+
+/** A stored entry read back: { sleep, energy, sore, stress, lighter, pain, note } with what is missing as null, or null for none. */
 export function readForm(entry) {
   if (!isMap(entry)) return null
   const out = {}
   let any = false
   for (const k of FORM_KEYS) { out[k] = rating(entry[k]); if (out[k] != null) any = true }
-  if (!any) return null
+  out.pain = entry.pain === true
+  out.note = noteOf(entry.note) || null
+  if (!any && !out.pain && !out.note) return null
   out.lighter = LIGHTER_KINDS.includes(entry.lighter) ? entry.lighter : null
   return out
 }
@@ -80,12 +88,15 @@ export function isRough(f) {
  * asked, the Health module off, or today answered already).
  */
 export function checkinMode(S, today) {
-  if (!S || !isOn(S, 'health') || S.dailyForm !== true) return null
+  if (!S || !isOn(S, 'health') || !checkinWanted(S)) return null
   return formOf(S, today) ? null : 'ask'
 }
 
-/** Whether the Daily form card asks once whether to switch the check-in on: never asked, and training. */
-export const offerCheckin = S => !!S && isOn(S, 'health') && S.dailyForm == null && (S.workouts || []).length >= 3
+/** Whether this profile wants the check-in: switched on, or (DRIVEN, lib/brand.js) not switched off. */
+export const checkinWanted = S => (featureOn('coachCheckin') ? S?.dailyForm !== false : S?.dailyForm === true)
+
+/** Whether the Daily form card asks once whether to switch the check-in on: never asked, and training. DRIVEN never asks: it is on. */
+export const offerCheckin = S => !!S && !featureOn('coachCheckin') && isOn(S, 'health') && S.dailyForm == null && (S.workouts || []).length >= 3
 
 /** S.dayForm with `iso` set to the answers in `f`, stamped `now`. Empty answers clear the day. */
 export function withForm(map, iso, f, now = Date.now()) {
@@ -94,6 +105,8 @@ export function withForm(map, iso, f, now = Date.now()) {
   if (clean) {
     for (const k of FORM_KEYS) if (clean[k] != null) entry[k] = clean[k]
     if (clean.lighter) entry.lighter = clean.lighter
+    if (clean.pain) entry.pain = true
+    if (clean.note) entry.note = clean.note
   }
   return { ...(isMap(map) ? map : {}), [iso]: entry }
 }
@@ -184,7 +197,7 @@ export const registerDailyFormSource = () => setDailyFormSource(dailyFormSource)
 export const WATCH_FORM_KEYS = ['sleep', 'energy', 'sore']
 
 /** Whether the watches ask the check-in before a workout they start. */
-export const watchCheckinOn = S => !!S && isOn(S, 'health') && S.dailyForm === true && S.dailyFormWatch !== false
+export const watchCheckinOn = S => !!S && isOn(S, 'health') && checkinWanted(S) && S.dailyFormWatch !== false
 
 /** The newest day with an answered check-in (YYYY-MM-DD), or null. */
 export function lastFormDay(S) {
