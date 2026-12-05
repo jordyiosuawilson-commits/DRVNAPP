@@ -11,7 +11,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { boundPort } from './helpers.mjs';
-import { cleanDay, cleanScore, createClubStore } from '../club.js';
+import { cleanDay, cleanScore, cleanLiftScore, createClubStore } from '../club.js';
 
 const API = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SECRET = crypto.randomBytes(32).toString('hex');
@@ -49,13 +49,36 @@ test('what is kept of a day', () => {
   assert.deepEqual(Object.keys(d.wod.levels), ['rxplus', 'rx', 'int', 'sc']);
   assert.deepEqual(d.strength.lifts[0].rows, [{ sets: 5, reps: 3, pct: 80 }, { sets: 1, reps: 1, pct: 90 }]);
   // A lift needs an exercise or a name; a silly percentage is dropped, not clamped.
-  assert.deepEqual(cleanDay({ strength: { lifts: [{}, { name: 'Clean', rows: [{ sets: 3, reps: 2, pct: 900 }] }] } }).strength.lifts, [{ name: 'Clean', rows: [{ sets: 3, reps: 2 }] }]);
+  const [clean] = cleanDay({ strength: { lifts: [{}, { name: 'Clean', rows: [{ sets: 3, reps: 2, pct: 900 }] }] } }).strength.lifts;
+  assert.deepEqual({ ...clean, id: 'x' }, { id: 'x', name: 'Clean', rows: [{ sets: 3, reps: 2 }] });
   assert.equal(cleanDay({ warmup: 'Jog' }).published, true);
+});
+
+test('a lift keeps its id and what members log for it; ids are made, and never shared', () => {
+  const lifts = cleanDay({ strength: { lifts: [
+    { id: 'lsq', ex: '0043', score: 'load', rows: [] },
+    { id: 'lsq', name: 'Press', score: 'pct', rows: [] },
+    { id: 'bad id!', name: 'Pull-ups', score: 'reps', rows: [] },
+    { name: 'Row', score: 'time', rows: [] },
+  ] } }).strength.lifts;
+  assert.equal(lifts[0].id, 'lsq');
+  assert.notEqual(lifts[1].id, 'lsq');
+  assert.match(lifts[2].id, /^l[0-9a-f]{8}$/);
+  assert.deepEqual(lifts.map(l => l.score), ['load', 'pct', 'reps', undefined]);
+  assert.equal(new Set(lifts.map(l => l.id)).size, 4);
+});
+
+test('a WOD keeps how to score it, unless it is not scored', () => {
+  const wod = x => cleanDay({ wod: { levels: { rx: 'Row' }, ...x } }).wod;
+  assert.equal(wod({ score: 'cal', scoreNote: ' Total calories, all 5 rounds ' }).scoreNote, 'Total calories, all 5 rounds');
+  assert.equal(wod({ score: 'none', scoreNote: 'Anything' }).scoreNote, undefined);
+  assert.equal(wod({ score: 'tonnage' }).score, 'none');
+  assert.equal(wod({ score: 'hold', scoreNote: 'x'.repeat(300) }).scoreNote.length, 120);
 });
 
 test('what is kept of a result, by the way the WOD is scored', () => {
   const wod = s => ({ score: s, team: 0 });
-  assert.deepEqual(cleanScore({ level: 'rx', result: { sec: 245 } }, wod('time')), { level: 'rx', result: { sec: 245 }, public: true });
+  assert.deepEqual(cleanScore({ level: 'rx', result: { sec: 245 } }, wod('time')), { level: 'rx', type: 'time', result: { sec: 245 }, public: true });
   assert.deepEqual(cleanScore({ level: 'sc', result: { capped: true, reps: 81 }, public: false }, wod('time')).result, { capped: true, reps: 81 });
   assert.deepEqual(cleanScore({ result: { rounds: 7, reps: 12 } }, wod('rounds')).result, { rounds: 7, reps: 12 });
   assert.equal(cleanScore({ result: { rounds: 0, reps: 0 } }, wod('rounds')), null);
@@ -65,6 +88,27 @@ test('what is kept of a result, by the way the WOD is scored', () => {
   // Team names only for a team WOD.
   assert.equal(cleanScore({ result: { sec: 300 }, team: 'with Mia' }, wod('time')).team, undefined);
   assert.equal(cleanScore({ result: { sec: 300 }, team: 'with Mia' }, { score: 'time', team: 2 }).team, 'with Mia');
+});
+
+test('every other way a result can be given', () => {
+  const r = (type, result) => cleanScore({ result }, { score: type })?.result ?? null;
+  assert.deepEqual(r('completed', { rounds: 14 }), { rounds: 14 });
+  assert.equal(r('completed', { rounds: 0 }), null);
+  assert.deepEqual(r('pct', { pct: 82.5, kg: 105 }), { pct: 82.5, kg: 105 });
+  assert.deepEqual(r('pct', { pct: 85 }), { pct: 85 });
+  assert.equal(r('pct', { pct: 900 }), null);
+  assert.deepEqual(r('cal', { cal: 63.4 }), { cal: 63 });
+  assert.deepEqual(r('dist', { m: 2150 }), { m: 2150 });
+  assert.equal(r('dist', { m: -5 }), null);
+  assert.deepEqual(r('hold', { sec: 95 }), { sec: 95 });
+  assert.equal(r('hold', { capped: true }), null);
+  assert.deepEqual(r('points', { pts: 87.5 }), { pts: 87.5 });
+  assert.equal(r('points', { pts: 0 }), null);
+  // A lift is scored the way its coach asked, with no level and no team.
+  const lift = { id: 'l1', score: 'load' };
+  assert.deepEqual(cleanLiftScore({ level: 'rx', team: 'x', result: { kg: 140 }, public: false }, lift), { type: 'load', result: { kg: 140 }, public: false });
+  assert.equal(cleanLiftScore({ result: { kg: 140 } }, { id: 'l2' }), null);
+  assert.equal(cleanLiftScore({ result: { reps: 0 } }, { id: 'l3', score: 'reps' }), null);
 });
 
 test('the store: days, results by month, and a deleted account', () => {
@@ -80,9 +124,14 @@ test('the store: days, results by month, and a deleted account', () => {
     s.setScore('g1', '2026-12-04', 'u_kai', { level: 'rx', result: { sec: 280 }, public: true });
     s.setScore('g1', '2026-12-04', 'u_mia', { level: 'int', result: { sec: 260 }, public: false });
     s.setPref('g1', 'u_kai', { public: false });
+    s.setLiftScore('g1', '2026-12-04', 'lsq', 'u_kai', { type: 'load', result: { kg: 140 }, public: true });
+    s.setLiftScore('g1', '2026-12-04', 'lsq', 'u_mia', { type: 'load', result: { kg: 90 }, public: true });
+    s.setLiftScore('g1', '2026-12-04', 'lpr', 'u_kai', { type: 'load', result: { kg: 60 }, public: true });
     assert.ok(fs.existsSync(path.join(dir, 'g1', 'scores-2026-11.json')));
+    assert.ok(fs.existsSync(path.join(dir, 'g1', 'lifts-2026-12.json')));
     s.removeUser('u_kai');
     const again = createClubStore({ dir });
+    assert.deepEqual(again.liftScores('g1', '2026-12-04'), { lsq: { u_mia: { type: 'load', result: { kg: 90 }, public: true, at: again.liftScores('g1', '2026-12-04').lsq.u_mia.at } } });
     assert.deepEqual(Object.keys(again.scores('g1', '2026-12-04')), ['u_mia']);
     assert.deepEqual(again.scores('g1', '2026-11-30'), {});
     assert.equal(again.pref('g1', 'u_kai'), null);
@@ -177,4 +226,53 @@ test('the club: a coach programs, members log, the leaderboard keeps private res
   assert.deepEqual((await call('u_admin', 'GET', `/api/club/scores?gym=${gym.id}&d=${today}&today=${today}`)).body.scores, []);
   assert.deepEqual((await call('u_mia', 'GET', '/api/club')).body.clubs, []);
   assert.equal((await call(null, 'GET', '/api/club')).status, 401);
+});
+
+test('a lift scored on its own leaderboard, and a WOD whose scoring changes after results are in', async t => {
+  const { call } = await start(t);
+  const gym = (await call('u_admin', 'POST', '/api/admin/gyms/new', { name: 'DRIVEN Pro Club' })).body.gym;
+  await call('u_admin', 'POST', '/api/admin/gyms/staff', { gymId: gym.id, userId: 'u_admin', role: 'lead', on: true });
+  const { code } = (await call('u_admin', 'POST', '/api/gym/code', { gymId: gym.id })).body;
+  for (const who of ['u_kai', 'u_mia']) {
+    const pv = (await call(who, 'POST', '/api/sharing/code', { code })).body;
+    await call(who, 'POST', '/api/sharing/connect', { code, consent: pv.consent, lang: 'en' });
+  }
+  const day = {
+    strength: { lifts: [
+      { ex: '0043', score: 'load', rows: [{ sets: 1, reps: 1 }] },
+      { name: 'Strict press', rows: [{ sets: 5, reps: 5, pct: 70 }] },
+    ] },
+    wod: { name: 'Row', format: 'intervals', work: 60, rest: 60, rounds: 5, score: 'cal', scoreNote: 'Total calories', levels: { rx: 'Row hard' } },
+  };
+  const saved = (await call('u_admin', 'POST', '/api/club/day', { gym: gym.id, d: today, day })).body.day;
+  const [squat, press] = saved.strength.lifts;
+  assert.match(squat.id, /^l[0-9a-f]{8}$/);
+  assert.equal(saved.wod.scoreNote, 'Total calories');
+
+  // The squat takes a weight; the press is not scored, so nothing can be logged for it.
+  assert.equal((await call('u_kai', 'POST', '/api/club/score', { gym: gym.id, d: today, today, part: squat.id, result: { kg: 142.5 } })).status, 200);
+  assert.equal((await call('u_mia', 'POST', '/api/club/score', { gym: gym.id, d: today, today, part: squat.id, result: { kg: 95 }, public: false })).status, 200);
+  assert.equal((await call('u_kai', 'POST', '/api/club/score', { gym: gym.id, d: today, today, part: press.id, result: { kg: 60 } })).status, 400);
+  assert.equal((await call('u_kai', 'POST', '/api/club/score', { gym: gym.id, d: today, today, part: 'lnope', result: { kg: 60 } })).status, 400);
+  assert.equal((await call('u_kai', 'POST', '/api/club/score', { gym: gym.id, d: today, today, result: { cal: 88 } })).status, 200);
+
+  let kai = (await call('u_kai', 'GET', `/api/club/scores?gym=${gym.id}&d=${today}&today=${today}`)).body;
+  assert.deepEqual(Object.keys(kai.lifts), [squat.id]);
+  assert.deepEqual(kai.lifts[squat.id].map(s => [s.who.name, s.result.kg]), [['Kai', 142.5]]);
+  assert.deepEqual(kai.scores.map(s => s.result), [{ cal: 88 }]);
+  const coach = (await call('u_admin', 'GET', `/api/club/scores?gym=${gym.id}&d=${today}&today=${today}`)).body;
+  assert.deepEqual(coach.lifts[squat.id].map(s => s.who.name).sort(), ['Kai', 'Mia']);
+
+  // The coach makes it a distance instead: the calories logged before are left out until logged again.
+  await call('u_admin', 'POST', '/api/club/day', { gym: gym.id, d: today, day: { ...saved, wod: { ...saved.wod, score: 'dist' } } });
+  kai = (await call('u_kai', 'GET', `/api/club/scores?gym=${gym.id}&d=${today}&today=${today}`)).body;
+  assert.deepEqual(kai.scores, []);
+  assert.deepEqual(kai.lifts[squat.id].map(s => s.who.name), ['Kai']);
+  assert.equal((await call('u_kai', 'POST', '/api/club/score', { gym: gym.id, d: today, today, result: { m: 1450 } })).status, 200);
+
+  // Taking back the lift leaves the WOD alone.
+  assert.equal((await call('u_kai', 'POST', '/api/club/score/delete', { gym: gym.id, d: today, part: squat.id })).status, 200);
+  kai = (await call('u_kai', 'GET', `/api/club/scores?gym=${gym.id}&d=${today}&today=${today}`)).body;
+  assert.deepEqual(kai.lifts[squat.id], []);
+  assert.deepEqual(kai.scores.map(s => s.result), [{ m: 1450 }]);
 });

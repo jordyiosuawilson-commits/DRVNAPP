@@ -5573,7 +5573,7 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
     <span class="ep-sum">DRIVEN club programming: a coach writes or clears a day</span>
   </summary>
   <div class="ep-body">
-<p><code>day: null</code> clears it. A day holds a title, the warm-up, the strength lifts (exercise, rows of sets, reps and a percentage of the 1RM), the WOD (format, minutes, how it is scored, the text per scaling level rxplus, rx, int, sc, team size, benchmark) and accessory work; <code>published: false</code> keeps it a draft.</p>
+<p><code>day: null</code> clears it. A day holds a title, the warm-up, the strength lifts (id, exercise, rows of sets, reps and a percentage of the 1RM, and <code>score</code>: load, pct or reps when members log a result for it), the WOD (format, minutes, how it is scored and <code>scoreNote</code>, the text per scaling level rxplus, rx, int, sc, team size, benchmark) and accessory work; <code>published: false</code> keeps it a draft.</p>
     <p class="ep-auth"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>Requires a session: the cookie set at sign-in, or <code>Authorization: Bearer &lt;token&gt;</code> from mobile-app pairing.</span></p>
 
 <p class="ep-h">Request body <span class="p-hint">(JSON)</span></p><div class="ptab">
@@ -5627,7 +5627,7 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
     <span class="ep-sum">DRIVEN club programming: the day's results</span>
   </summary>
   <div class="ep-body">
-<p>A coach sees every result; a member their own and the ones others made public. For a benchmark, the asker's own earlier results of it too.</p>
+<p>The WOD's results and each scored lift's. A coach sees every result; a member their own and the ones others made public. A result given some other way than the day now asks is left out. For a benchmark, the asker's own earlier results of it too.</p>
     <p class="ep-auth"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>Requires a session: the cookie set at sign-in, or <code>Authorization: Bearer &lt;token&gt;</code> from mobile-app pairing.</span></p>
 <p class="ep-h">Query parameters</p><div class="ptab">
   <div class="prow">
@@ -5651,7 +5651,7 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
     <div class="ptab">
   <div class="prow rrow">
     <span class="r-code s2">200</span>
-    <span class="p-desc"><code>{ d, wod, scores: [{ who, mine, level, result, public, note?, team?, at }], history }</code>.<span class="r-sig">object</span></span>
+    <span class="p-desc"><code>{ d, wod, scores: [{ who, mine, level, type, result, public, note?, team?, at }], lifts: { &lt;liftId&gt;: [{ who, mine, type, result, public, note?, at }] }, history }</code>.<span class="r-sig">object</span></span>
   </div>
   <div class="prow rrow">
     <span class="r-code s4">401</span>
@@ -5677,7 +5677,7 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
     <span class="ep-sum">DRIVEN club programming: log your result</span>
   </summary>
   <div class="ep-body">
-<p><code>result</code> by the WOD's score type: <code>{ sec }</code> or <code>{ capped, reps }</code> for time, <code>{ rounds, reps }</code>, <code>{ kg }</code>, <code>{ reps }</code>, or nothing for a WOD that is not scored. <code>public: false</code> keeps it between you and the club's coaches; the choice is remembered.</p>
+<p>For the WOD, or with <code>part</code> a lift's id, for that lift (a lift has no level or team). <code>result</code> by the score type the coach chose: time <code>{ sec }</code> or <code>{ capped, reps }</code>, rounds <code>{ rounds, reps }</code>, reps <code>{ reps }</code>, completed <code>{ rounds }</code>, load <code>{ kg }</code>, pct <code>{ pct, kg? }</code>, cal <code>{ cal }</code>, dist <code>{ m }</code>, hold <code>{ sec }</code>, points <code>{ pts }</code>, or nothing for a WOD that is not scored. <code>public: false</code> keeps it between you and the club's coaches; the choice is remembered.</p>
     <p class="ep-auth"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>Requires a session: the cookie set at sign-in, or <code>Authorization: Bearer &lt;token&gt;</code> from mobile-app pairing.</span></p>
 
 <p class="ep-h">Request body <span class="p-hint">(JSON)</span></p><div class="ptab">
@@ -5690,6 +5690,11 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
     <span class="p-name">d<em class="p-req" title="required">required</em></span>
     <span class="p-type">string <span class="p-hint">(date)</span></span>
     <span class="p-desc"></span>
+  </div>
+  <div class="prow">
+    <span class="p-name">part</span>
+    <span class="p-type">string</span>
+    <span class="p-desc">'wod' (the default) or a lift's id</span>
   </div>
   <div class="prow">
     <span class="p-name">level</span>
@@ -5730,7 +5735,7 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
   </div>
   <div class="prow rrow">
     <span class="r-code s4">400</span>
-    <span class="p-desc">No WOD that day (<code>no-wod</code>), or no result (<code>empty</code>).</span>
+    <span class="p-desc">Nothing to score there (<code>no-wod</code>), or no result (<code>empty</code>).</span>
   </div>
   <div class="prow rrow">
     <span class="r-code s4">401</span>
@@ -5769,6 +5774,11 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
     <span class="p-name">d<em class="p-req" title="required">required</em></span>
     <span class="p-type">string <span class="p-hint">(date)</span></span>
     <span class="p-desc"></span>
+  </div>
+  <div class="prow">
+    <span class="p-name">part</span>
+    <span class="p-type">string</span>
+    <span class="p-desc">'wod' (the default) or a lift's id</span>
   </div>
 </div>
     <p class="ep-h">Responses</p>

@@ -10,7 +10,7 @@ import { useUI } from '../store/useUI.js'
 import { t } from '../lib/i18n.js'
 import { fmtDate, todayISO } from '../lib/format.js'
 import { exName } from '../lib/trainer-api.js'
-import { FORMATS, SCORE_TYPES, LEVELS, LEVEL_LABEL, TEAM_MAX, formatLabel, scoreTypeLabel, defaultScoreFor, editable } from '../lib/wod.js'
+import { FORMATS, SCORE_TYPES, LIFT_SCORES, LEVELS, LEVEL_LABEL, TEAM_MAX, formatLabel, scoreTypeLabel, scoreAsk, defaultScoreFor, editable, newLiftId } from '../lib/wod.js'
 import { getDays, saveDay, clubError } from '../lib/club-api.js'
 import { exercisePicker, confirmSheet } from '../sheets.jsx'
 import { datePickerSheet } from '../components/DateField.jsx'
@@ -28,13 +28,15 @@ const MIN_LABEL = { fortime: () => t('Time cap (min)'), amrap: () => t('Length (
 
 /** What goes to the server: empty parts left out, numbers as numbers. */
 export function dayOut(f) {
-  const lifts = f.strength.lifts.filter(l => l.ex || l.name?.trim()).map(l => ({ ...l, rows: l.rows.filter(r => r.sets > 0 && r.reps > 0) }))
+  const lifts = f.strength.lifts.filter(l => l.ex || l.name?.trim()).map(({ score, ...l }) => ({
+    ...l, ...(score && score !== 'none' ? { score } : {}), rows: l.rows.filter(r => r.sets > 0 && r.reps > 0),
+  }))
   const levels = Object.fromEntries(LEVELS.map(l => [l, f.wod.levels[l]?.trim() || '']).filter(([, v]) => v))
   const hasWod = !!(levels.rx || f.wod.name?.trim())
   return {
     title: f.title, warmup: f.warmup, accessory: f.accessory, published: f.published,
     strength: { lifts, note: f.strength.note },
-    wod: hasWod ? { ...f.wod, levels } : null,
+    wod: hasWod ? { ...f.wod, levels, scoreNote: f.wod.score === 'none' ? '' : f.wod.scoreNote } : null,
   }
 }
 
@@ -56,6 +58,9 @@ function LiftEditor({ lift, onChange, onRemove }) {
       </div>)}
       {lift.rows.length < 8 && <Button size="sm" variant="plain" icon="plus" onClick={() => onChange({ ...lift, rows: [...lift.rows, { ...(lift.rows[lift.rows.length - 1] || { sets: 3, reps: 5, pct: 75 }) }] })}>{t('Add a row')}</Button>}
     </div>
+    <SelectRow title={t('Members log')} value={lift.score || 'none'} sheetTitle={t('What members log for this lift')}
+      options={LIFT_SCORES.map(x => ({ value: x, label: x === 'none' ? t('Nothing') : scoreTypeLabel(x) }))} onChange={v => onChange({ ...lift, score: v })} />
+    {lift.score && lift.score !== 'none' && <p className="clubed-ask">{scoreAsk(lift.score)} {t('It gets its own leaderboard.')}</p>}
   </div>
 }
 
@@ -124,7 +129,7 @@ export default function ClubEdit() {
     <Section title={t('Strength')} footer={t('Each athlete sees the load from their own best estimated 1RM, rounded to 2.5 kg, and can start it as a workout.')}>
       {f.strength.lifts.map((l, i) => <LiftEditor key={i} lift={l}
         onChange={v => setLifts(ls => ls.map((x, j) => (j === i ? v : x)))} onRemove={() => setLifts(ls => ls.filter((_, j) => j !== i))} />)}
-      {f.strength.lifts.length < 4 && <Row icon="plus" iconTint="var(--acc)" title={t('Add a lift')} onClick={() => setLifts(ls => [...ls, { ex: null, name: '', rows: [{ sets: 5, reps: 3, pct: 75 }] }])} />}
+      {f.strength.lifts.length < 4 && <Row icon="plus" iconTint="var(--acc)" title={t('Add a lift')} onClick={() => setLifts(ls => [...ls, { id: newLiftId(), ex: null, name: '', score: 'none', rows: [{ sets: 5, reps: 3, pct: 75 }] }])} />}
       <div className="clubed-pad"><TextArea rows={2} value={f.strength.note} maxLength={2000} onChange={e => setF(x => ({ ...x, strength: { ...x.strength, note: e.target.value } }))}
         placeholder={t('Notes, like rest 2 min between sets (optional)')} aria-label={t('Strength notes')} /></div>
     </Section>
@@ -143,7 +148,10 @@ export default function ClubEdit() {
       </>}
       <SelectRow title={t('Done in')} value={w.team || 1} onChange={v => setWod('team', v)}
         options={Array.from({ length: TEAM_MAX }, (_, i) => ({ value: i + 1, label: i === 0 ? t('On your own') : i === 1 ? t('In pairs') : t('Teams of {0}', i + 1) }))} />
-      <SelectRow title={t('Scored by')} value={w.score} options={SCORE_TYPES.map(x => ({ value: x, label: scoreTypeLabel(x) }))} onChange={v => setWod('score', v)} />
+      <SelectRow title={t('Scored by')} value={w.score} sheetTitle={t('How members log their result')} options={SCORE_TYPES.map(x => ({ value: x, label: scoreTypeLabel(x) }))} onChange={v => setWod('score', v)} />
+      <p className="clubed-ask">{scoreAsk(w.score)}</p>
+      {w.score !== 'none' && <div className="clubed-pad"><TextField value={w.scoreNote || ''} maxLength={120} onChange={e => setWod('scoreNote', e.target.value)}
+        placeholder={t('How to score (optional), like: total calories, all 5 rounds')} aria-label={t('How to score')} /></div>}
       {LEVELS.map(l => <div key={l} className="clubed-pad clubed-level">
         <label className="clubed-lvl"><span className={'club-lv lv-' + l}>{LEVEL_LABEL[l]}</span>{LEVEL_HINT[l]()}</label>
         <TextArea rows={l === 'rx' ? 4 : 3} value={w.levels[l]} maxLength={2000} onChange={e => setLevel(l, e.target.value)} aria-label={LEVEL_HINT[l]()}

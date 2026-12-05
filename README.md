@@ -63,15 +63,25 @@ enter it in Settings, Trainer & gym. Then:
 
 - **You program the day** (Home card, or Club and "Program this day"): warm-up; strength as lifts
   at sets × reps @ % of 1RM; the WOD (For Time with a cap, AMRAP, EMOM, Tabata, intervals or other,
-  alone, in pairs or teams of up to 6), written at Rx+, Rx, Int and Sc, scored by time, rounds +
-  reps, load, reps or not at all, and marked as a benchmark if it is one; accessory and skill
-  work. Save it as a draft, or let members see it (from the day before). "Start from another day"
-  copies a day in.
+  alone, in pairs or teams of up to 6), written at Rx+, Rx, Int and Sc, and marked as a benchmark
+  if it is one; accessory and skill work. Save it as a draft, or let members see it (from the day
+  before). "Start from another day" copies a day in.
+- **You choose what members log**: for the WOD, their time (or reps when the cap stops them),
+  rounds + reps, total reps, rounds or minutes completed (an EMOM), weight lifted, percent of 1RM,
+  calories, distance, longest time (a hold), points, or nothing; a line like "total calories, all
+  5 rounds" says exactly what to count. Each lift can be logged too, as the weight, percent of 1RM
+  or total reps, on its own leaderboard. A member who types a weight against a percent lift sees
+  the percent of their own 1RM worked out for them.
 - **Members see their own numbers**: each lift shows the load from their own best estimated 1RM,
   rounded to 2.5 kg, and "Start the strength" opens it as a workout with those weights.
 - **Results and the leaderboard**: a member logs their result at a level. Every Rx+ ranks above
   every Rx, then Int, then Sc; For Time ranks the fastest, then everyone the cap stopped by reps.
   A benchmark shows their best earlier try and a PR when they beat it.
+- **The WOD timer**: "Start the clock" on the day's WOD sets it the way you wrote it: For Time
+  counting up to the cap, AMRAP counting down with a round counter, EMOM rounds, Tabata and
+  intervals with work and rest. A 10 second get ready, 3-2-1 beeps, the screen kept on, and when
+  it ends, "Log your result" opens with the time or rounds already filled in. It is also in Tools
+  (and the stopwatch on the club screen) for any workout.
 - **Public or private, their choice**: a result is on the club's leaderboard only if the member
   leaves "Show it on the leaderboard" on, and the app remembers their choice. A private result is
   seen by them and the club's coaches only. 1:1 clients are never on a leaderboard: their

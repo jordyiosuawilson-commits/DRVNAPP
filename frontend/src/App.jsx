@@ -113,6 +113,7 @@ const Chat = lazyView(() => import('./views/Chat.jsx'))
 // DRIVEN: club programming, the day and the coach's editor (views/Club.jsx, views/ClubEdit.jsx).
 const Club = lazyView(() => import('./views/Club.jsx'))
 const ClubEdit = lazyView(() => import('./views/ClubEdit.jsx'))
+const WodTimer = lazyView(() => import('./views/WodTimer.jsx'))
 // The tabs and screens past Home (Stats, History, the Library, Settings, ...) as well: a start
 // only needs Home, and these are fetched right behind it the same way.
 const CheckIn = lazyView(() => import('./views/CheckIn.jsx'))
@@ -385,7 +386,7 @@ function Shell() {
   // The chat owns the bottom of the screen as well: its composer sits where the tabs would be.
   // The first-launch card has no tabs either: they changed the route behind it.
   // A DRIVEN conversation with a coach or client the same (views/Chat.jsx).
-  const noTabs = inWorkout || loc.pathname === '/coach' || /^\/chat\/./.test(loc.pathname) || needsMobileOnboarding || permSteps
+  const noTabs = inWorkout || loc.pathname === '/coach' || /^\/chat\/./.test(loc.pathname) || loc.pathname === '/timer' || needsMobileOnboarding || permSteps
 
   const authed = user || isGuest
   // The first setup is through (sign-in or "Use on this device", and the phone's permission
@@ -456,6 +457,7 @@ function Shell() {
       {user && <Route path="/chat/:id" element={<Chat />} />}
       {user && <Route path="/club" element={<Club />} />}
       {user && <Route path="/club/edit/:d" element={<ClubEdit />} />}
+      <Route path="/timer" element={<WodTimer />} />
       <Route path="*" element={<Navigate to="/home" replace />} />
     </Routes>
   ))
@@ -487,7 +489,7 @@ function Shell() {
       {tour && authed && <Suspense fallback={null}><Tour /></Suspense>}
       {/* Seasonal decoration (lib/seasonal.js): nothing, and nothing loaded, out of season. Never
           over a running workout or the first-launch screens. */}
-      {authed && !needsMobileOnboarding && !permSteps && <SeasonalLayer hidden={inWorkout || loc.pathname === '/workout'} />}
+      {authed && !needsMobileOnboarding && !permSteps && <SeasonalLayer hidden={inWorkout || loc.pathname === '/workout' || loc.pathname === '/timer'} />}
       {/* Your year in DRIVEN (components/WrappedEntry.jsx): nothing loaded until it is opened. */}
       {authed && isOn(S, 'motivation') && <WrappedLayer ready={setupDone} />}
     </>

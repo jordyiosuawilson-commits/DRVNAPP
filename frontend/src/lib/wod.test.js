@@ -36,7 +36,7 @@ describe('how a WOD reads', () => {
     expect(formatLine({ format: 'fortime', team: 3 })).toBe('For Time · Teams of 3')
   })
   it('suggests how a new WOD of a format is scored', () => {
-    expect(['fortime', 'amrap', 'emom', 'tabata', 'other'].map(defaultScoreFor)).toEqual(['time', 'rounds', 'none', 'reps', 'none'])
+    expect(['fortime', 'amrap', 'emom', 'tabata', 'other'].map(defaultScoreFor)).toEqual(['time', 'rounds', 'completed', 'reps', 'none'])
   })
 })
 
@@ -51,6 +51,21 @@ describe('results', () => {
     expect(resultFrom('reps', { reps: '0' })).toBeNull()
     expect(resultFrom('none', {})).toEqual({ done: true })
   })
+  it('reads every other way a coach can ask for a result', () => {
+    expect(resultFrom('completed', { rounds: '14' })).toEqual({ rounds: 14 })
+    expect(resultFrom('completed', { rounds: '0' })).toBeNull()
+    expect(resultFrom('cal', { cal: '63' })).toEqual({ cal: 63 })
+    expect(resultFrom('dist', { m: '2150' })).toEqual({ m: 2150 })
+    expect(resultFrom('dist', { m: '' })).toBeNull()
+    expect(resultFrom('hold', { time: '1:35' })).toEqual({ sec: 95 })
+    expect(resultFrom('points', { pts: '87,5' })).toEqual({ pts: 87.5 })
+  })
+  it('turns a weight into a percent of the athlete’s own 1RM, or takes the percent without one', () => {
+    expect(resultFrom('pct', { kg: '105' }, { oneRM: 128 })).toEqual({ pct: 82, kg: 105 })
+    expect(resultFrom('pct', { kg: '100' }, { oneRM: 120 })).toEqual({ pct: 83.3, kg: 100 })
+    expect(resultFrom('pct', { pct: '85' })).toEqual({ pct: 85 })
+    expect(resultFrom('pct', { kg: '105' })).toBeNull()
+  })
   it('writes them out', () => {
     expect(scoreText({ sec: 290 }, 'time')).toBe('4:50')
     expect(scoreText({ capped: true, reps: 81 }, 'time')).toBe('Capped · 81 reps')
@@ -59,6 +74,15 @@ describe('results', () => {
     expect(scoreText({ kg: 102.5 }, 'load')).toBe('102.5 kg')
     expect(scoreText({ reps: 40 }, 'reps')).toBe('40 reps')
     expect(scoreText({ done: true }, 'none')).toBe('Done')
+    expect(scoreText({ rounds: 1, reps: 0 }, 'rounds')).toBe('1 round')
+    expect(scoreText({ rounds: 14 }, 'completed')).toBe('14 rounds')
+    expect(scoreText({ reps: 1 }, 'reps')).toBe('1 rep')
+    expect(scoreText({ pct: 82, kg: 105 }, 'pct')).toBe('82% · 105 kg')
+    expect(scoreText({ pct: 85 }, 'pct')).toBe('85%')
+    expect(scoreText({ cal: 63 }, 'cal')).toBe('63 cal')
+    expect(scoreText({ m: 2150 }, 'dist')).toBe('2150 m')
+    expect(scoreText({ sec: 95 }, 'hold')).toBe('1:35')
+    expect(scoreText({ pts: 87.5 }, 'points')).toBe('87.5 pts')
   })
 })
 
@@ -81,6 +105,17 @@ describe('the leaderboard', () => {
     expect(r.map(x => [x.who.name, x.rank])).toEqual([['B', 1], ['A', 2], ['C', 2]])
     expect(rankScores([s('A', 'rx', { kg: 100 }), s('B', 'rx', { kg: 110 })], 'load').map(x => x.who.name)).toEqual(['B', 'A'])
     expect(rankScores([s('A', 'rx', { reps: 100 }), s('B', 'rx', { reps: 120 })], 'reps').map(x => x.who.name)).toEqual(['B', 'A'])
+  })
+  it('ranks a hold by the longest, and the rest of the types by the most', () => {
+    const order = (type, a, b) => rankScores([s('A', 'rx', a), s('B', 'rx', b)], type).map(x => x.who.name).join('')
+    expect(order('hold', { sec: 60 }, { sec: 95 })).toBe('BA')
+    expect(order('completed', { rounds: 9 }, { rounds: 12 })).toBe('BA')
+    expect(order('pct', { pct: 90 }, { pct: 82 })).toBe('AB')
+    expect(order('cal', { cal: 50 }, { cal: 63 })).toBe('BA')
+    expect(order('dist', { m: 2200 }, { m: 2150 })).toBe('AB')
+    expect(order('points', { pts: 70 }, { pts: 87.5 })).toBe('BA')
+    // A lift has no level: only the weight counts.
+    expect(rankScores([{ who: { name: 'A' }, result: { kg: 100 } }, { who: { name: 'B' }, result: { kg: 140 } }], 'load').map(x => [x.who.name, x.rank])).toEqual([['B', 1], ['A', 2]])
   })
   it('lists who did an unscored WOD, first in first', () => {
     const r = rankScores([s('Late', 'rx', { done: true }, 20), s('Early', 'sc', { done: true }, 10), s('Mid', 'rx', { done: true }, 15)], 'none')
@@ -124,6 +159,7 @@ describe('days', () => {
     expect(e.wod.levels).toEqual({ rxplus: '', rx: 'Burpees', int: '', sc: '' })
     expect(e.strength.lifts).toEqual([])
     expect(e.published).toBe(true)
+    expect(editable({ strength: { lifts: [{ id: 'lsq', ex: '0043', rows: [] }, { ex: '0025', rows: [] }] } }).strength.lifts.map(l => l.id)).toEqual(['lsq', expect.stringMatching(/^l[0-9a-f]{8}$/)])
     expect(day.wod.levels).toEqual({ rx: 'Burpees' })
     expect(editable(null)).toEqual(blankDay())
   })

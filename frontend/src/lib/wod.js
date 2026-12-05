@@ -4,13 +4,18 @@
 //
 // Ranking: the scaling level first (every Rx+ above every Rx, above Int, above Sc), then the
 // score. For Time: the fastest first, then everyone the cap stopped, by reps done. AMRAP: rounds,
-// then reps. Load and reps: the most. A WOD that is not scored lists who did it, first in first.
-import { t } from './i18n.js'
+// then reps. A longest time (a hold): the longest. Everything else (reps, rounds completed, weight,
+// percent of 1RM, calories, metres, points): the most. A WOD that is not scored lists who did it,
+// first in first. A lift's results have no level, so only the score counts.
+import { t, tn } from './i18n.js'
 
 export const LEVELS = ['rxplus', 'rx', 'int', 'sc']
 export const LEVEL_LABEL = { rxplus: 'Rx+', rx: 'Rx', int: 'Int', sc: 'Sc' }
 export const FORMATS = ['fortime', 'amrap', 'emom', 'tabata', 'intervals', 'other']
-export const SCORE_TYPES = ['time', 'rounds', 'load', 'reps', 'none']
+/** How a result is given, the coach's choice (api/club.js SCORE_TYPES, the same list). */
+export const SCORE_TYPES = ['time', 'rounds', 'reps', 'completed', 'load', 'pct', 'cal', 'dist', 'hold', 'points', 'none']
+/** What a strength lift can be scored by ('none' is not scoring it). */
+export const LIFT_SCORES = ['none', 'load', 'pct', 'reps']
 export const TEAM_MAX = 6
 
 export const formatLabel = f => ({
@@ -18,11 +23,28 @@ export const formatLabel = f => ({
 }[f] || t('Workout'))
 
 export const scoreTypeLabel = s => ({
-  time: t('Time'), rounds: t('Rounds + reps'), load: t('Load'), reps: t('Reps'), none: t('Not scored'),
+  time: t('Time (fastest wins)'), rounds: t('Rounds + reps'), reps: t('Total reps'), completed: t('Rounds or minutes completed'),
+  load: t('Weight lifted'), pct: t('Percent of 1RM'), cal: t('Calories'), dist: t('Distance (m)'), hold: t('Longest time (holds)'),
+  points: t('Points'), none: t('Not scored'),
 }[s] || t('Not scored'))
 
+/** What a member is asked for, said to the coach who picks the score type. */
+export const scoreAsk = s => ({
+  time: t('Members enter their time, or their reps if the cap stops them.'),
+  rounds: t('Members enter full rounds and the extra reps.'),
+  reps: t('Members enter their total reps.'),
+  completed: t('Members enter how many rounds or minutes they completed, like an EMOM until they fail.'),
+  load: t('Members enter the weight they lifted.'),
+  pct: t('Members enter the weight, and the app works it out as a percent of their own 1RM.'),
+  cal: t('Members enter their calories.'),
+  dist: t('Members enter the distance in metres.'),
+  hold: t('Members enter their longest time.'),
+  points: t('Members enter their points.'),
+  none: t('Members just mark it done.'),
+}[s] || '')
+
 /** The score type a format usually has, for a new WOD. */
-export const defaultScoreFor = f => ({ fortime: 'time', amrap: 'rounds', emom: 'none', tabata: 'reps', intervals: 'none' }[f] || 'none')
+export const defaultScoreFor = f => ({ fortime: 'time', amrap: 'rounds', emom: 'completed', tabata: 'reps', intervals: 'none' }[f] || 'none')
 
 const plain = n => String(Math.round(n * 100) / 100)
 
@@ -73,14 +95,23 @@ export function formatLine(wod) {
   return parts.join(' · ')
 }
 
-/** A result as it reads: "4:50", "Capped · 81 reps", "7 + 12", "102.5 kg", "40 reps", "Done". */
+/**
+ * A result as it reads: "4:50", "Capped · 81 reps", "7 + 12", "14 rounds", "102.5 kg",
+ * "82% · 105 kg", "40 reps", "63 cal", "2150 m", "1:35", "87.5 pts", "Done".
+ */
 export function scoreText(result, type, unit = 'kg') {
   if (!result) return ''
   switch (type) {
     case 'time': return result.capped ? (result.reps != null ? t('Capped · {0} reps', result.reps) : t('Capped')) : mmss(result.sec)
-    case 'rounds': return result.reps ? `${result.rounds} + ${result.reps}` : t('{0} rounds', result.rounds)
+    case 'rounds': return result.reps ? `${result.rounds} + ${result.reps}` : tn('{0} round', '{0} rounds', result.rounds)
+    case 'completed': return tn('{0} round', '{0} rounds', result.rounds)
     case 'load': return `${plain(result.kg)} ${unit}`
-    case 'reps': return t('{0} reps', result.reps)
+    case 'pct': return `${plain(result.pct)}%` + (result.kg ? ` · ${plain(result.kg)} ${unit}` : '')
+    case 'reps': return tn('{0} rep', '{0} reps', result.reps)
+    case 'cal': return t('{0} cal', plain(result.cal))
+    case 'dist': return t('{0} m', plain(result.m))
+    case 'hold': return mmss(result.sec)
+    case 'points': return t('{0} pts', plain(result.pts))
     default: return t('Done')
   }
 }
@@ -94,8 +125,14 @@ export function scoreKey(s, type) {
   switch (type) {
     case 'time': return r.capped ? [lv, 1, -(r.reps || 0)] : [lv, 0, r.sec || Infinity]
     case 'rounds': return [lv, 0, -((r.rounds || 0) * 100000 + (r.reps || 0))]
+    case 'completed': return [lv, 0, -(r.rounds || 0)]
     case 'load': return [lv, 0, -(r.kg || 0)]
+    case 'pct': return [lv, 0, -(r.pct || 0)]
     case 'reps': return [lv, 0, -(r.reps || 0)]
+    case 'cal': return [lv, 0, -(r.cal || 0)]
+    case 'dist': return [lv, 0, -(r.m || 0)]
+    case 'hold': return [lv, 0, -(r.sec || 0)]
+    case 'points': return [lv, 0, -(r.pts || 0)]
     default: return [lv, 0, s?.at || 0]
   }
 }
@@ -140,8 +177,15 @@ export function liftSets(lift, oneRM, step) {
   return out
 }
 
-/** A result from what was typed in the log sheet, or null when it says nothing. */
-export function resultFrom(type, f) {
+const count = v => { const n = Number.parseInt(v, 10); return n > 0 ? n : null }
+const amount = v => { const n = Number(String(v ?? '').trim().replace(',', '.')); return n > 0 ? Math.round(n * 100) / 100 : null }
+
+/**
+ * A result from what was typed in the log sheet, or null when it says nothing. For a percent of
+ * the 1RM the weight is typed and `oneRM` (the athlete's own estimate) turns it into the percent;
+ * without a 1RM the percent itself is typed.
+ */
+export function resultFrom(type, f, { oneRM } = {}) {
   switch (type) {
     case 'time': {
       if (f.capped) { const reps = Number.parseInt(f.reps, 10); return { capped: true, ...(reps >= 0 ? { reps } : {}) } }
@@ -152,8 +196,19 @@ export function resultFrom(type, f) {
       const rounds = Number.parseInt(f.rounds, 10) || 0, reps = Number.parseInt(f.reps, 10) || 0
       return rounds > 0 || reps > 0 ? { rounds, reps } : null
     }
-    case 'load': { const kg = Number(String(f.kg ?? '').replace(',', '.')); return kg > 0 ? { kg } : null }
-    case 'reps': { const reps = Number.parseInt(f.reps, 10); return reps > 0 ? { reps } : null }
+    case 'completed': { const rounds = count(f.rounds); return rounds ? { rounds } : null }
+    case 'load': { const kg = amount(f.kg); return kg ? { kg } : null }
+    case 'pct': {
+      const kg = amount(f.kg)
+      if (oneRM > 0 && kg) return { pct: Math.round(kg / oneRM * 1000) / 10, kg }
+      const pct = amount(f.pct)
+      return pct ? { pct } : null
+    }
+    case 'reps': { const reps = count(f.reps); return reps ? { reps } : null }
+    case 'cal': { const cal = count(f.cal); return cal ? { cal } : null }
+    case 'dist': { const m = amount(f.m); return m ? { m } : null }
+    case 'hold': { const sec = parseTime(f.time); return sec ? { sec } : null }
+    case 'points': { const pts = amount(f.pts); return pts ? { pts } : null }
     default: return { done: true }
   }
 }
@@ -176,9 +231,12 @@ export function addDays(iso, n) {
 /** An empty day for the editor. */
 export const blankDay = () => ({
   title: '', warmup: '', strength: { lifts: [], note: '' },
-  wod: { name: '', benchmark: false, format: 'fortime', score: 'time', min: null, team: 1, levels: { rxplus: '', rx: '', int: '', sc: '' } },
+  wod: { name: '', benchmark: false, format: 'fortime', score: 'time', scoreNote: '', min: null, team: 1, levels: { rxplus: '', rx: '', int: '', sc: '' } },
   accessory: '', published: true,
 })
+
+/** A new lift's id: it keeps the lift's results with it when lifts are moved or removed. */
+export const newLiftId = () => 'l' + Array.from({ length: 8 }, () => Math.floor(Math.random() * 16).toString(16)).join('')
 
 /** A stored day filled out with every field the editor shows. */
 export function editable(day) {
@@ -186,7 +244,7 @@ export function editable(day) {
   if (!day) return b
   return {
     ...b, ...day,
-    strength: { ...b.strength, ...(day.strength || {}), lifts: (day.strength?.lifts || []).map(l => ({ ...l, rows: (l.rows || []).map(r => ({ ...r })) })) },
+    strength: { ...b.strength, ...(day.strength || {}), lifts: (day.strength?.lifts || []).map(l => ({ ...l, id: l.id || newLiftId(), rows: (l.rows || []).map(r => ({ ...r })) })) },
     wod: { ...b.wod, ...(day.wod || {}), levels: { ...b.wod.levels, ...(day.wod?.levels || {}) } },
   }
 }

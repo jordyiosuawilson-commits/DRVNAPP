@@ -304,12 +304,35 @@ change and clear days and see every result. Its current members read the days th
 them see (published, and no later than tomorrow) and log their own results. Anyone else gets 404,
 and someone who leaves the gym drops off its leaderboards at once.
 
-A day is `{ title, warmup, strength: { lifts: [{ ex, name, rows: [{ sets, reps, pct }] }], note },
-wod: { name, benchmark, format, score, min, every, work, rest, rounds, team, levels: { rxplus, rx,
-int, sc } }, accessory, published }`, every part optional but at least one. The server checks
-each field (`cleanDay`) and keeps what fits. A result is `{ level, result, public, note, team }`
-with `result` shaped by the WOD's score: `{ sec }` or `{ capped, reps }` (time), `{ rounds, reps }`,
-`{ kg }`, `{ reps }` or `{ done }`. One result per person and day; logging again replaces it.
+A day is `{ title, warmup, strength: { lifts: [{ id, ex, name, score, rows: [{ sets, reps, pct }] }],
+note }, wod: { name, benchmark, format, score, scoreNote, min, every, work, rest, rounds, team,
+levels: { rxplus, rx, int, sc } }, accessory, published }`, every part optional but at least one.
+The server checks each field (`cleanDay`) and keeps what fits; a lift keeps its `id` (or gets one)
+so results stay with it when the coach reorders or renames lifts.
+
+The coach picks how each part is scored. The WOD's `score`, and the `result` shape a member sends:
+
+| score | members log | result | ranks |
+|---|---|---|---|
+| `time` | their time, or reps when the cap stops them | `{ sec }` or `{ capped, reps }` | fastest, then capped by reps |
+| `rounds` | rounds + reps (AMRAP) | `{ rounds, reps }` | most |
+| `reps` | total reps | `{ reps }` | most |
+| `completed` | rounds or minutes completed (EMOM) | `{ rounds }` | most |
+| `load` | weight lifted | `{ kg }` | heaviest |
+| `pct` | percent of 1RM | `{ pct, kg? }` | highest |
+| `cal` | calories | `{ cal }` | most |
+| `dist` | distance in metres | `{ m }` | furthest |
+| `hold` | longest time (holds, hangs) | `{ sec }` | longest |
+| `points` | points | `{ pts }` | most |
+| `none` | that it is done | `{ done }` | not ranked |
+
+`scoreNote` (up to 120 characters) tells members what to count. A lift's `score` is `load`, `pct`
+or `reps`, or absent for a lift nobody logs. A result is `{ level, type, result, public, note,
+team }` for the WOD and `{ type, result, public, note }` for a lift (`part` names the lift's id in
+`POST /api/club/score`). One result per person, day and part; logging again replaces it. Each
+result keeps the `type` it was logged as: when the coach changes the scoring after results are in,
+the old ones drop off the leaderboard (they are still in the file) instead of ranking against
+numbers of another kind.
 
 What a member sees on the leaderboard is their own result and the ones others made public. A
 coach sees them all, private ones marked with a lock. The member's last choice is kept as their
@@ -319,6 +342,13 @@ shared through a trainer grant and never ranked.
 A benchmark (a WOD marked so) shows the member their earlier results of the same name, from any
 day of the club, and a PR when today's beats all of them. Strength loads are worked out on the
 phone from the member's own best estimated 1RM (`lib/onerm.js`) and never sent to the server.
+
+The WOD timer (`views/WodTimer.jsx`, rules in `lib/wod-timer.js`) runs on the phone alone: a
+clock built from the WOD's format and numbers, worked out from when it started (so a phone that
+slept wakes up where the clock is), with a 10 second get ready, beeps at each change and the
+screen kept on. It hands its time or rounds to the result sheet through the route's state;
+nothing about a run is stored on the server. On its own (Tools) it remembers the last clock set
+up, in `localStorage` (`driven_wod_timer`).
 
 Budgets: `club.read` 1200 and `club.write` 300 an hour. Routes: `GET /api/club`,
 `GET /api/club/days`, `POST /api/club/day`, `GET /api/club/scores`, `POST /api/club/score`,
@@ -343,7 +373,8 @@ A grant whose trainer left the gym carries `offerUntil`; a private grant made fr
 `undo` (30 days). All three are in "Download my sharing record" and go with the account.
 
 `DATA_DIR/club/<gymId>/` holds a club: `program.json` (the days by date, with who saved each and
-when), `scores-YYYY-MM.json` (results by day and person) and `prefs.json` (each member's public or
+when), `scores-YYYY-MM.json` (WOD results by day and person), `lifts-YYYY-MM.json` (lift results
+by day, lift and person) and `prefs.json` (each member's public or
 private default). A deleted account takes its results and choice with it.
 
 `DATA_DIR/chat/<memberId>--<coachId>.json` holds one conversation: the newest 2000 messages

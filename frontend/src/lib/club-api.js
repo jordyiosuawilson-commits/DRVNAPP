@@ -13,7 +13,8 @@ export const getDays = (gym, from, to, today) => api('/api/club/days?' + q({ gym
 export const saveDay = (gym, d, day) => post('/api/club/day', { gym, d, day })
 export const getScores = (gym, d, today) => api('/api/club/scores?' + q({ gym, d, today }))
 export const logScore = body => post('/api/club/score', body)
-export const deleteScore = (gym, d) => post('/api/club/score/delete', { gym, d })
+/** Takes your result back: the WOD's, or with `part` a lift's id, that lift's. */
+export const deleteScore = (gym, d, part) => post('/api/club/score/delete', { gym, d, ...(part ? { part } : {}) })
 
 /** Why a club request failed, in the app's words. */
 export function clubError(e) {
@@ -21,6 +22,7 @@ export function clubError(e) {
   if (code === 'not-found') return t('You are not in this club any more.')
   if (code === 'no-day') return t('Nothing is programmed for that day.')
   if (code === 'empty') return t('Fill in your result first.')
+  if (code === 'no-wod') return t('The coach changed this day. Open it again to see what changed.')
   if (code === 'rate-limited') return t('Slow down a little. Try again in a minute.')
   if (code === 'trainers-off') return t('Coaching is off on this server.')
   return t('Could not reach the server. Check your connection.')

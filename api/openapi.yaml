@@ -5770,7 +5770,7 @@ paths:
       operationId: clubDaySave
       summary: 'DRIVEN club programming: a coach writes or clears a day'
       description: >-
-        `day: null` clears it. A day holds a title, the warm-up, the strength lifts (exercise, rows of sets, reps and a percentage of the 1RM), the WOD (format, minutes, how it is scored, the text per scaling level rxplus, rx, int, sc, team size, benchmark) and accessory work; `published: false` keeps it a draft.
+        `day: null` clears it. A day holds a title, the warm-up, the strength lifts (id, exercise, rows of sets, reps and a percentage of the 1RM, and `score`: load, pct or reps when members log a result for it), the WOD (format, minutes, how it is scored and `scoreNote`, the text per scaling level rxplus, rx, int, sc, team size, benchmark) and accessory work; `published: false` keeps it a draft.
       requestBody:
         required: true
         content:
@@ -5811,7 +5811,7 @@ paths:
       operationId: clubScores
       summary: 'DRIVEN club programming: the day''s results'
       description: >-
-        A coach sees every result; a member their own and the ones others made public. For a benchmark, the asker's own earlier results of it too.
+        The WOD's results and each scored lift's. A coach sees every result; a member their own and the ones others made public. A result given some other way than the day now asks is left out. For a benchmark, the asker's own earlier results of it too.
       parameters:
         - in: query
           name: gym
@@ -5827,7 +5827,7 @@ paths:
           schema: { type: string }
       responses:
         '200':
-          description: '`{ d, wod, scores: [{ who, mine, level, result, public, note?, team?, at }], history }`.'
+          description: '`{ d, wod, scores: [{ who, mine, level, type, result, public, note?, team?, at }], lifts: { <liftId>: [{ who, mine, type, result, public, note?, at }] }, history }`.'
           content:
             application/json:
               schema: { type: object }
@@ -5849,7 +5849,7 @@ paths:
       operationId: clubScoreSave
       summary: 'DRIVEN club programming: log your result'
       description: >-
-        `result` by the WOD's score type: `{ sec }` or `{ capped, reps }` for time, `{ rounds, reps }`, `{ kg }`, `{ reps }`, or nothing for a WOD that is not scored. `public: false` keeps it between you and the club's coaches; the choice is remembered.
+        For the WOD, or with `part` a lift's id, for that lift (a lift has no level or team). `result` by the score type the coach chose: time `{ sec }` or `{ capped, reps }`, rounds `{ rounds, reps }`, reps `{ reps }`, completed `{ rounds }`, load `{ kg }`, pct `{ pct, kg? }`, cal `{ cal }`, dist `{ m }`, hold `{ sec }`, points `{ pts }`, or nothing for a WOD that is not scored. `public: false` keeps it between you and the club's coaches; the choice is remembered.
       requestBody:
         required: true
         content:
@@ -5860,6 +5860,7 @@ paths:
               properties:
                 gym: { type: string }
                 d: { type: string, format: date }
+                part: { type: string, description: "'wod' (the default) or a lift's id" }
                 level: { type: string, enum: [rxplus, rx, int, sc] }
                 result: { type: object }
                 note: { type: string }
@@ -5874,7 +5875,7 @@ paths:
               schema: { type: object }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '400':
-          description: No WOD that day (`no-wod`), or no result (`empty`).
+          description: Nothing to score there (`no-wod`), or no result (`empty`).
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -5904,6 +5905,7 @@ paths:
               properties:
                 gym: { type: string }
                 d: { type: string, format: date }
+                part: { type: string, description: "'wod' (the default) or a lift's id" }
       responses:
         '200':
           description: Done.

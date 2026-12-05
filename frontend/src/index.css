@@ -4285,7 +4285,13 @@ button.dm-ref:active{opacity:.7}
 .club-1rm{font-size:var(--fs-caption);color:var(--label-2)}
 .club-row{display:flex;justify-content:space-between;gap:12px;font-size:var(--fs-subhead);padding:3px 0;font-variant-numeric:tabular-nums}
 .club-row span{color:var(--label-2)}
-.club-acts{display:flex;justify-content:flex-start;margin-top:12px}
+.club-acts{display:flex;justify-content:flex-start;flex-wrap:wrap;gap:8px;margin-top:12px}
+.club-how{display:flex;align-items:flex-start;gap:6px;font-size:var(--fs-footnote);color:var(--label-2);margin:10px 0 0;line-height:1.35}
+.club-how .icn{flex:none;margin-top:1px;color:var(--acc-ink)}
+.club-log .club-how{margin:0}
+.club-hint{font-size:var(--fs-footnote);color:var(--label-2);margin:-4px 2px 0}
+.club-lift-score{margin-top:6px}
+.club-lift-score .club-lb{margin-top:8px}
 .club-hist{display:flex;align-items:center;gap:6px;font-size:var(--fs-footnote);color:var(--label-2);margin:10px 0 0}
 .club-hist .icn{color:var(--yellow)}
 .club-mine{display:flex;align-items:center;gap:8px;margin-top:12px;padding:10px 12px;border-radius:12px;background:var(--surface-2);font-variant-numeric:tabular-nums}
@@ -4329,6 +4335,48 @@ button.dm-ref:active{opacity:.7}
 .clubed-num.field{width:84px;padding:8px 12px;text-align:end;background:var(--surface-2);font-variant-numeric:tabular-nums}
 .clubed-lvl{display:flex;align-items:center;gap:8px;font-size:var(--fs-footnote);color:var(--label-2);margin-bottom:6px}
 .clubed-acts{display:flex;flex-direction:column;gap:8px;margin:8px 0 16px}
+/* DRIVEN: the WOD timer (views/WodTimer.jsx). The phase colours the whole screen: work in the
+   accent, rest in green, the get-ready in yellow; the clock is as big as the screen allows. */
+.wt{min-height:calc(100dvh - 48px - var(--sab));display:flex;flex-direction:column}
+/* The running clock covers the whole screen, the tint behind it edge to edge; the content keeps to
+   a column you can read from across the gym. */
+.wt-run{position:fixed;inset:0;z-index:95;overflow-y:auto;overscroll-behavior:contain;color:var(--label);
+  padding:calc(var(--sat) + 8px) 16px calc(var(--sab) + 16px);--wt-tint:var(--acc);background:linear-gradient(rgba(214,55,49,.16),rgba(214,55,49,0) 70%),var(--bg);background:linear-gradient(color-mix(in srgb,var(--wt-tint) 22%,transparent),transparent 70%),var(--bg);transition:background .4s}
+.wt-body{max-width:560px;min-height:100%;margin:0 auto;display:flex;flex-direction:column}
+.wt-run.wt-rest{--wt-tint:var(--green)}
+.wt-run.wt-prep{--wt-tint:var(--yellow)}
+.wt-run.wt-done{--wt-tint:var(--blue)}
+.wt-run.wt-paused{--wt-tint:var(--label-3)}
+.wt-clock{display:flex;flex-direction:column;align-items:center;text-align:center;padding:8px 0 4px}
+.wt-label{font-size:var(--fs-title3);font-weight:700;letter-spacing:.02em;text-transform:uppercase;color:var(--wt-tint)}
+.wt-big{font-size:min(30vw,200px);line-height:1;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.03em;margin:6px 0 4px}
+/* "4 rounds", "14 of 20": a result in words fits on one line. */
+.wt-big.wt-words{font-size:min(17vw,110px);margin:18px 0 12px}
+.wt-sub{font-size:var(--fs-callout);color:var(--label-2);min-height:1.3em}
+.wt-bar{width:100%;height:6px;border-radius:99px;background:var(--surface-2);margin-top:14px;overflow:hidden}
+.wt-bar i{display:block;height:100%;background:var(--wt-tint);border-radius:inherit;transition:width .1s linear}
+.wt-rounds{display:flex;flex-direction:column;align-items:center;gap:6px;margin:14px 0 4px}
+.wt-lap{width:100%;display:flex;align-items:center;justify-content:center;gap:14px;padding:16px;border-radius:var(--r-card);border:0;background:var(--surface);color:var(--label);font:inherit;cursor:pointer}
+.wt-lap b{font-size:var(--fs-large);font-variant-numeric:tabular-nums;color:var(--wt-tint)}
+.wt-lap span{font-size:var(--fs-subhead);color:var(--label-2);text-align:start}
+.wt-lap:active{transform:scale(var(--press-scale))}
+.wt-lap-row{display:flex;align-items:center;gap:10px;min-height:36px}
+.wt-split{font-size:var(--fs-footnote);color:var(--label-2);font-variant-numeric:tabular-nums}
+.wt-wod{background:var(--surface);border-radius:var(--r-card);padding:12px 16px;margin:12px 0;max-height:34vh;overflow:auto}
+.wt-lv{display:flex;gap:6px;margin-bottom:8px}
+.wt-lv .club-lv{border:0;cursor:pointer;opacity:.55;font:inherit;font-size:var(--fs-caption2);font-weight:700}
+.wt-lv .club-lv.on{opacity:1}
+/* Big enough to hit with chalky hands, mid-burpee. */
+.wt-acts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:auto;padding-top:12px}
+.wt-acts .btn{min-height:60px;font-size:var(--fs-title3)}
+.wt-acts .btn:only-child{grid-column:1/-1}
+.wt-acts.wt-acts-end{display:flex;flex-direction:column;gap:8px}
+.wt-acts.wt-acts-end .btn{min-height:0;font-size:inherit}
+.wt-go{margin-top:auto;padding-top:12px;display:flex;flex-direction:column}
+.wt-setup .wt-wod{max-height:none}
+.clubed-ask{font-size:var(--fs-footnote);color:var(--label-2);margin:0;padding:2px 16px 8px;line-height:1.35}
+.clubed-lift .clubed-ask{padding-inline:0}
+.clubed-lift .lrow{padding-inline:0}
 .tr-ci-note{margin-top:6px;padding:8px 10px;border-radius:10px;background:var(--surface-2);color:var(--label);display:flex;gap:6px;align-items:flex-start;font-size:var(--fs-subhead);line-height:1.4;white-space:pre-wrap;overflow-wrap:anywhere}
 .tr-ci.hurt .tr-ci-note,.tr-ci-today.hurt .tr-ci-note{background:linear-gradient(rgba(255,69,58,0.14),rgba(255,69,58,0.14)),var(--surface-2);background:color-mix(in srgb,var(--red) 14%,var(--surface-2))}
 .tr-ci-note svg{flex:none;width:16px;height:16px;color:var(--red);margin-top:2px}

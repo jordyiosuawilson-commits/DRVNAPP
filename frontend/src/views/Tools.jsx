@@ -6,7 +6,7 @@ import { exOr } from '../lib/exercises.js'
 import { t, tn, exerciseNameFor, exerciseNameClass } from '../lib/i18n.js'
 import { fmtNum } from '../lib/format.js'
 import Icon from '../components/Icon.jsx'
-import { Segmented, Stepper, TextField } from '../components/ui.jsx'
+import { Button, Segmented, Stepper, TextField } from '../components/ui.jsx'
 import { exercisePicker } from '../sheets.jsx'
 import { best1RM, formulaOf } from '../lib/onerm.js'
 import { lastBW, modeOf } from '../lib/history.js'
@@ -61,6 +61,11 @@ export default function Tools() {
     <div className="hdr"><button className="iconbtn" data-back="/stats" onClick={() => nav('/stats')} aria-label={t('Stats')}><Icon name="chevronLeft" /></button>
       <div style={{ flex: 1, marginInlineStart: 12 }}><h1>{t('Tools')}</h1>
         <div className="sub">{t('Calculators, already filled in from your log.')}</div></div></div>
+    <section className="card tools-card" aria-labelledby="tools-timer">
+      <h2 id="tools-timer" className="tools-h"><Icon name="stopwatch" />{t('WOD timer')}</h2>
+      <p className="small dim">{t('For Time, AMRAP, EMOM, Tabata and intervals, with 3-2-1 beeps and a round counter.')}</p>
+      <Button variant="tinted" icon="play" onClick={() => nav('/timer', { state: { back: '/tools' } })}>{t('Open the timer')}</Button>
+    </section>
     <PercentCard S={S} lifts={lifts} unit={unit} formula={formula} />
     <RpeCard S={S} lifts={lifts} unit={unit} />
     <ScoresCard S={S} unit={unit} toKg={toKg} bwNow={bwNow} formula={formula} />
