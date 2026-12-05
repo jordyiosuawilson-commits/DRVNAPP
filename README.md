@@ -26,10 +26,10 @@ It lives in `api/coach/core/starter-plans.js` (`DRIVEN`).
 
 ## The trial version
 
-Every push to `main` that touches the app rebuilds the browser-only trial with GitHub Pages
-(`.github/workflows/pages.yml`). It runs with example training data and keeps everything on the
-device it is opened on. In the repository settings, Pages → Build and deployment → Source must be
-**GitHub Actions**.
+The trial runs at https://jordyiosuawilson-commits.github.io/DRVNAPP/ with example training data,
+and keeps everything on the device it is opened on. GitHub Pages serves the `gh-pages` branch;
+every push to `main` that changes the app rebuilds it there (`.github/workflows/pages.yml`). To
+rebuild by hand: Actions, "Deploy the DRIVEN trial to GitHub Pages", Run workflow.
 
 For member accounts and syncing between devices, run the full app with a server:
 `cp .env.example .env && docker compose up -d --build` (see `docs/SELF_HOSTING.md`).
