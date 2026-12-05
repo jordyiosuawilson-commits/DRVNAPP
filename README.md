@@ -1,0 +1,56 @@
+<div align="center">
+<img src="assets/driven/driven-logo.svg" alt="DRIVEN" width="420">
+
+**DRIVEN Performance training app.** Est. 2024. All heart.
+
+[Try the app](https://jordyiosuawilson-commits.github.io/DRVNAPP/) · [Built on openGym](https://github.com/DuarteSantos8/openGym)
+</div>
+
+## What it is
+
+A workout tracker for DRIVEN Performance members: the DRIVEN Performance program built in, a
+library of over 5,600 exercises, guided sessions with a rest timer, weights pre-filled from last
+time, PR detection, progress charts and streaks. It works offline and installs on a phone's home
+screen.
+
+The DRIVEN Performance program (the first starter plan):
+
+| Day | Session | Work |
+|---|---|---|
+| Monday | DRIVEN Strength | Back squat 5×5, bench press 5×5, bent-over row 4×8, hip thrust 3×10, plank 3×45 s |
+| Tuesday | DRIVEN Athletic | Hang clean 4×3, jump squat 4×6, Bulgarian split squat 3×8, kettlebell swing 3×15, farmer's walk 3×40 s |
+| Thursday | DRIVEN Upper | Incline bench 4×8, pull-up 4×8, dumbbell overhead press 3×10, seated cable row 3×12, lateral raise 3×12, hammer curl 3×12 |
+| Saturday | DRIVEN Engine | Deadlift 4×5, walking lunge 3×12, burpee 3×12, mountain climber 3×40 s, hanging leg raise 3×12 |
+
+It lives in `api/coach/core/starter-plans.js` (`DRIVEN`).
+
+## The trial version
+
+Every push to `main` that touches the app rebuilds the browser-only trial with GitHub Pages
+(`.github/workflows/pages.yml`). It runs with example training data and keeps everything on the
+device it is opened on. In the repository settings, Pages → Build and deployment → Source must be
+**GitHub Actions**.
+
+For member accounts and syncing between devices, run the full app with a server:
+`cp .env.example .env && docker compose up -d --build` (see `docs/SELF_HOSTING.md`).
+
+## Built on openGym
+
+DRIVEN is a rebrand of [openGym](https://github.com/DuarteSantos8/openGym) by Duarte Santos,
+used under the GNU AGPL v3.0 (`LICENSE`). Its original README is in `OPENGYM-README.md`, and
+its guides are in `docs/`. What DRIVEN changes:
+
+- The DRIVEN logo, app icon and red (#D63731) in place of openGym's, and the name DRIVEN in
+  every language pack
+- The DRIVEN Performance program as the first starter plan, and in the trial's example history
+- A DRIVEN section in Settings (@drivenprogramming) in place of openGym's donation links
+- Advent calendar door 24 is a thank-you from DRIVEN Performance
+
+Because of the AGPL, anyone who uses DRIVEN over a network must be able to get its source code:
+this repository, linked from Settings in the app.
+
+## Exercise media
+
+openGym's exercise stills and animations are licensed from Gym visual for openGym only and are
+not in this repository (`catalogue/media/README.md`). To show them in DRIVEN, buy a licence at
+[gymvisual.com](https://gymvisual.com/).
