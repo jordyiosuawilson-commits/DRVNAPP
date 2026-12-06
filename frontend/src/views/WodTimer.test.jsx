@@ -153,7 +153,7 @@ describe('from the club’s WOD', () => {
     expect(big(host)).toBe('7:42')
     expect(host.querySelector('.wt-sub').textContent).toBe('Your time')
     click(button(host, 'Log your result'))
-    expect(mocks.navs.at(-1)).toEqual([`/club?gym=g_pro&d=${today}`, { replace: true, state: { log: { time: '7:42' } } }])
+    expect(mocks.navs.at(-1)).toEqual([`/home?gym=g_pro&d=${today}`, { replace: true, state: { log: { time: '7:42' }, part: 'wod' } }])
   })
 
   it('stops a For Time at its cap and hands that over', async () => {
@@ -162,7 +162,7 @@ describe('from the club’s WOD', () => {
     tick(70000)
     expect(host.querySelector('.wt-sub').textContent).toBe('Time cap')
     click(button(host, 'Log your result'))
-    expect(mocks.navs.at(-1)[1].state).toEqual({ log: { capped: true } })
+    expect(mocks.navs.at(-1)[1].state).toEqual({ log: { capped: true }, part: 'wod' })
   })
 
   it('runs Tabata through work and rest, beeping at each change', async () => {
@@ -194,7 +194,7 @@ describe('from the club’s WOD', () => {
     click(button(host, 'Stop'))
     expect(big(host)).toBe('14 of 20')
     click(button(host, 'Log your result'))
-    expect(mocks.navs.at(-1)[1].state).toEqual({ log: { rounds: '14' } })
+    expect(mocks.navs.at(-1)[1].state).toEqual({ log: { rounds: '14' }, part: 'wod' })
   })
 
   it('offers no result for a day still ahead', async () => {

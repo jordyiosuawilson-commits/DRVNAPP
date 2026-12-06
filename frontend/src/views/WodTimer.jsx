@@ -1,16 +1,18 @@
 // DRIVEN: the WOD timer (lib/wod-timer.js). A clock for For Time, AMRAP, EMOM, Tabata, intervals or
 // a plain stopwatch, the whole screen, with 3-2-1 beeps, a round counter and the screen kept on.
 //
-//   /timer?gym=&d=&lv=   the club day's WOD: its clock set the way the coach wrote it (and still
-//                        changeable), its text at your level under the clock, and at the end
-//                        "Log your result" back on the day with the time or the rounds filled in.
-//   /timer               on its own (the Club screen, Tools): the last clock you set.
+//   /timer?gym=&d=&lv=&part=   a piece of the club day (the WOD, or with part=skill gymnastics /
+//                        skill, part=strength an EMOM of strength): its clock set the way the
+//                        coach wrote it (and still changeable), its text at your level under the
+//                        clock, and at the end "Log your result" back on the day (views/Today.jsx)
+//                        with the time or the rounds filled in.
+//   /timer               on its own (Today, Tools): the last clock you set.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useStore } from '../store/useStore.js'
 import { t, tn } from '../lib/i18n.js'
 import { todayISO } from '../lib/format.js'
-import { FORMATS, LEVEL_LABEL, formatLabel, formatLine, mmss } from '../lib/wod.js'
+import { FORMATS, LEVEL_LABEL, formatLabel, formatLine, mmss, rowLine } from '../lib/wod.js'
 import { clockOf, clockAt, clockLength, cuesBetween, resultOfClock, roundsDone, PREP_MS } from '../lib/wod-timer.js'
 import { getDays, clubError } from '../lib/club-api.js'
 import { beep, chime, vibrate, unlock, prepareAudio } from '../lib/sound.js'
@@ -26,6 +28,19 @@ const pickClock = w => Object.fromEntries(FIELDS.map(k => [k, k === 'format' ? (
 const lastClock = () => { try { return pickClock(JSON.parse(localStorage.getItem(KEY)) || { format: 'fortime' }) } catch { return pickClock({ format: 'fortime' }) } }
 const keepClock = c => { try { localStorage.setItem(KEY, JSON.stringify(c)) } catch { /* private mode */ } }
 const clockName = f => (f === 'other' ? t('Stopwatch') : formatLabel(f))
+
+/** The piece of a day the clock runs: the WOD, gymnastics / skill, or strength done on the minute. */
+export function pieceOf(day, part) {
+  if (!day) return null
+  if (part === 'skill') return day.skill || null
+  if (part === 'strength') {
+    const s = day.strength
+    if (!s) return null
+    const text = (s.lifts || []).map(l => [l.name || '', ...(l.rows || []).map(rowLine)].filter(Boolean).join(': ')).join('\n')
+    return { name: t('Strength'), format: s.format === 'emom' ? 'emom' : 'other', min: s.min ?? null, every: s.every ?? null, levels: { rx: text } }
+  }
+  return day.wod || null
+}
 
 function play(cue, on) {
   if (cue === 'tick') { beep(on, 880, 0.12); vibrate(20) }
@@ -48,7 +63,7 @@ function Setup({ cfg, setCfg }) {
     {f === 'fortime' && num('min', t('Time cap (min)'), null, true)}
     {(f === 'amrap' || f === 'emom') && num('min', t('Length (min)'), f === 'amrap' ? 12 : 10, true)}
     {f === 'emom' && num('every', t('Every (seconds)'), 60)}
-    {(f === 'tabata' || f === 'intervals') && <>
+    {(f === 'tabata' || f === 'intervals' || f === 'onoff') && <>
       {num('work', t('Work (seconds)'), f === 'tabata' ? 20 : 60)}
       {num('rest', t('Rest (seconds)'), f === 'tabata' ? 10 : 0)}
       {num('rounds', t('Rounds'), f === 'tabata' ? 8 : 5)}
@@ -63,6 +78,7 @@ export default function WodTimer() {
   const params = new URLSearchParams(loc.search)
   const gym = params.get('gym'), d = ISO.test(params.get('d') || '') ? params.get('d') : null
   const fromClub = !!(gym && d)
+  const part = ['skill', 'strength'].includes(params.get('part')) ? params.get('part') : 'wod'
   const today = todayISO()
   const [wod, setWod] = useState(null)
   const [err, setErr] = useState(null)
@@ -74,11 +90,11 @@ export default function WodTimer() {
   const [now, setNow] = useState(() => Date.now())
   const heard = useRef(-PREP_MS)
   const sound = S.sound !== false
-  const backTo = fromClub ? '/club?gym=' + encodeURIComponent(gym) + '&d=' + d : loc.state?.back || '/club'
+  const backTo = fromClub ? '/home?gym=' + encodeURIComponent(gym) + '&d=' + d : loc.state?.back || '/home'
 
   useEffect(() => {
     if (!fromClub) return
-    getDays(gym, d, d, today).then(r => { const w = r.days[0]?.wod || null; setWod(w); setCfg(pickClock(w || { format: 'other' })) })
+    getDays(gym, d, d, today).then(r => { const w = pieceOf(r.days[0], part); setWod(w); setCfg(pickClock(w || { format: 'other' })) })
       .catch(e => { setErr(clubError(e)); setCfg(lastClock()) })
   }, [gym, d])
   useEffect(() => { prepareAudio(sound) }, [])
@@ -122,7 +138,7 @@ export default function WodTimer() {
   const close = () => (live || run?.pausedAt != null) && !run?.end
     ? confirmSheet({ title: t('Stop the clock?'), message: t('The time so far is not kept.'), confirmText: t('Stop'), danger: true, onConfirm: leave })
     : leave()
-  const logIt = () => nav(backTo, { replace: true, state: { log: resultOfClock(clock, run.end.ms, { rounds: run.rounds, stopped: run.end.stopped }) } })
+  const logIt = () => nav(backTo, { replace: true, state: { log: resultOfClock(clock, run.end.ms, { rounds: run.rounds, stopped: run.end.stopped }), part } })
 
   const levels = wod ? ['rxplus', 'rx', 'int', 'sc'].filter(l => wod.levels?.[l]) : []
   const text = wod ? wod.levels?.[lv] || wod.levels?.rx || '' : ''
@@ -195,7 +211,7 @@ export default function WodTimer() {
         : <Button variant="tinted" icon="stop" onClick={stop}>{t('Stop')}</Button>)}
     </div>}
     {ended && <div className="wt-acts wt-acts-end">
-      {fromClub && d <= today && wod && <Button variant="primary" icon="plus" onClick={logIt}>{t('Log your result')}</Button>}
+      {fromClub && d <= today && wod && part !== 'strength' && <Button variant="primary" icon="plus" onClick={logIt}>{t('Log your result')}</Button>}
       <Button variant="tinted" icon="repeat" onClick={() => setRun(null)}>{t('Again')}</Button>
       <Button variant="ghost" onClick={leave}>{t('Close')}</Button>
     </div>}

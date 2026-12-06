@@ -8,15 +8,22 @@
  * leaderboard is the only place a result is shown to other members, and only when its owner chose
  * it: a 1:1 client's training stays between them and their coach (docs/TRAINERS.md).
  *
- * Storage: DATA_DIR/club/<gymId>/program.json  { v, days: { 'YYYY-MM-DD': day } }
- *          DATA_DIR/club/<gymId>/scores-YYYY-MM.json  { v, days: { 'YYYY-MM-DD': { <uid>: score } } }
- *          DATA_DIR/club/<gymId>/lifts-YYYY-MM.json   { v, days: { 'YYYY-MM-DD': { <liftId>: { <uid>: score } } } }
+ * A day is made of pieces, each optional: the warm-up, strength (lifts at a percentage of the
+ * 1RM, as sets × reps, a build to a heavy single or an EMOM), gymnastics / skill and the WOD (each
+ * with a format, scaling levels, how it is scored and the coach's notes), accessory and cool-down
+ * work. A recovery day has only its own line ("Zone 2 run 30-45 min") or nothing at all.
+ *
+ * Storage: DATA_DIR/club/<gymId>/program.json  { v, days: { 'YYYY-MM-DD': day }, cycle: { start } }
+ *          DATA_DIR/club/<gymId>/scores-YYYY-MM.json  { v, days: { 'YYYY-MM-DD': { <uid>: score } } }   the WOD
+ *          DATA_DIR/club/<gymId>/lifts-YYYY-MM.json   { v, days: { 'YYYY-MM-DD': { <part>: { <uid>: score } } } }
+ *            every other part: a lift by its id, 'skill', 'acc' (accessory done) and 'day' (the
+ *            session marked complete)
  *          DATA_DIR/club/<gymId>/prefs.json    { v, users: { <uid>: { public } } }
  * written temp-then-rename like every file here. A deleted account takes its results along.
  *
  *   createClubStore({ dir })   the files
  *   cleanDay(v), cleanScore(v, wod), cleanLiftScore(v, lift)   what is kept of what the app sends
- *   clubRoutes({ ... })        GET /api/club, GET /api/club/days, POST /api/club/day,
+ *   clubRoutes({ ... })        GET /api/club, GET /api/club/days, POST /api/club/day, POST /api/club/cycle,
  *                              GET /api/club/scores, POST /api/club/score, POST /api/club/score/delete
  */
 import fs from 'node:fs';
@@ -29,7 +36,9 @@ const ISO = /^\d{4}-\d{2}-\d{2}$/;
 const isISO = v => typeof v === 'string' && ISO.test(v) && !Number.isNaN(Date.parse(v));
 const DAY_MS = 86400000;
 
-export const FORMATS = ['fortime', 'amrap', 'emom', 'tabata', 'intervals', 'other'];
+export const FORMATS = ['fortime', 'amrap', 'emom', 'tabata', 'intervals', 'chipper', 'onoff', 'other'];
+/** How strength is done: sets × reps, building to a heavy single, or on the minute. */
+export const STRENGTH_FORMATS = ['sets', 'build', 'emom'];
 /**
  * How a result is given, the coach's choice. time: the fastest (or the reps done when the cap
  * stopped you); rounds: rounds + reps; reps: total reps; completed: rounds (or minutes) completed,
@@ -40,7 +49,7 @@ export const SCORE_TYPES = ['time', 'rounds', 'reps', 'completed', 'load', 'pct'
 /** What a strength lift can be scored by. */
 export const LIFT_SCORES = ['load', 'pct', 'reps'];
 export const LEVELS = ['rxplus', 'rx', 'int', 'sc'];
-const TEXT = { title: 80, name: 80, text: 2000, note: 200, team: 80, how: 120 };
+const TEXT = { title: 80, name: 80, text: 2000, note: 200, team: 80, how: 120, coach: 1000 };
 const MAX_LIFTS = 4, MAX_ROWS = 8;
 
 const str = (v, max) => (typeof v === 'string' ? v.replace(/\r\n?/g, '\n').trim().slice(0, max) : '');
@@ -48,6 +57,8 @@ const int = (v, lo, hi) => { const n = Math.round(Number(v)); return Number.isFi
 const num = (v, lo, hi) => { const n = Number(v); return Number.isFinite(n) && n >= lo && n <= hi ? Math.round(n * 100) / 100 : null; };
 
 const LIFT_ID = /^[a-zA-Z0-9]{1,12}$/;
+/** The parts that are not lifts: a lift never takes one of these ids. */
+export const PARTS = ['wod', 'skill', 'acc', 'day'];
 const newLiftId = () => 'l' + crypto.randomBytes(4).toString('hex');
 
 /**
@@ -64,12 +75,13 @@ function cleanLift(v) {
     reps: int(r?.reps, 1, 100) ?? 1,
     ...(num(r?.pct, 1, 150) != null ? { pct: num(r.pct, 1, 150) } : {}),
   }));
-  const out = { id: typeof v.id === 'string' && LIFT_ID.test(v.id) ? v.id : newLiftId(), ...(ex ? { ex } : {}), ...(name ? { name } : {}), rows };
+  const id = typeof v.id === 'string' && LIFT_ID.test(v.id) && !PARTS.includes(v.id) ? v.id : newLiftId();
+  const out = { id, ...(ex ? { ex } : {}), ...(name ? { name } : {}), rows };
   if (LIFT_SCORES.includes(v.score)) out.score = v.score;
   return out;
 }
 
-/** The WOD: its format and clock, how it is scored, and what each scaling level does. */
+/** The WOD, or gymnastics / skill: its format and clock, how it is scored, what each scaling level does, and the coach's notes. */
 function cleanWod(v) {
   if (!v || typeof v !== 'object') return null;
   const levels = {};
@@ -82,13 +94,15 @@ function cleanWod(v) {
   const how = str(v.scoreNote, TEXT.how);
   if (how && out.score !== 'none') out.scoreNote = how;
   if (v.benchmark === true && name) out.benchmark = true;
+  const note = str(v.note, TEXT.coach);
+  if (note) out.note = note;
   const team = int(v.team, 1, 6);
   if (team && team > 1) out.team = team;
   // Minutes: the time cap of a For Time, the length of an AMRAP or an EMOM.
   const min = num(v.min, 0.5, 180);
   if (min != null) out.min = min;
   if (format === 'emom') { const every = int(v.every, 10, 600); if (every) out.every = every; }
-  if (format === 'tabata' || format === 'intervals') {
+  if (format === 'tabata' || format === 'intervals' || format === 'onoff') {
     const work = int(v.work, 5, 600), rest = int(v.rest, 0, 600), rounds = int(v.rounds, 1, 100);
     if (work) out.work = work;
     if (rest != null) out.rest = rest;
@@ -109,11 +123,28 @@ export function cleanDay(v) {
   const ids = new Set();
   for (const l of lifts) { while (ids.has(l.id)) l.id = newLiftId(); ids.add(l.id); }
   const sNote = str(v.strength?.note, TEXT.text);
-  if (lifts.length || sNote) out.strength = { lifts, ...(sNote ? { note: sNote } : {}) };
+  if (lifts.length || sNote) {
+    out.strength = { lifts, ...(sNote ? { note: sNote } : {}) };
+    // How it is done (sets × reps unless said), the rest between sets, and its time window.
+    const sf = v.strength?.format;
+    if (STRENGTH_FORMATS.includes(sf) && sf !== 'sets') out.strength.format = sf;
+    const rest = int(v.strength?.rest, 0, 900);
+    if (rest) out.strength.rest = rest;
+    const min = num(v.strength?.min, 0.5, 120);
+    if (min != null) out.strength.min = min;
+    if (sf === 'emom') { const every = int(v.strength?.every, 10, 600); if (every) out.strength.every = every; }
+  }
+  const skill = cleanWod(v.skill);
+  if (skill) out.skill = skill;
   const wod = cleanWod(v.wod);
   if (wod) out.wod = wod;
   const accessory = str(v.accessory, TEXT.text);
   if (accessory) out.accessory = accessory;
+  // A recovery day: its line, or none for a plain rest day.
+  if (v.recovery && typeof v.recovery === 'object') {
+    const text = str(v.recovery.text, TEXT.text);
+    out.recovery = text ? { text } : {};
+  }
   if (!Object.keys(out).length) return null;
   out.published = v.published !== false;
   return out;
@@ -132,7 +163,13 @@ export function resultOf(type, r) {
     }
     case 'reps': { const reps = int(r.reps, 1, 100000); return reps ? { reps } : null; }
     case 'completed': { const rounds = int(r.rounds, 1, 10000); return rounds ? { rounds } : null; }
-    case 'load': { const kg = num(r.kg, 0.5, 2000); return kg ? { kg } : null; }
+    case 'load': {
+      // The load of each set, when given: the best of them is the result.
+      const sets = (Array.isArray(r.sets) ? r.sets : []).slice(0, 30).map(x => num(x, 0, 2000)).filter(x => x != null);
+      const top = sets.length ? Math.max(...sets) : 0;
+      const kg = top >= 0.5 ? top : num(r.kg, 0.5, 2000);
+      return kg ? { kg, ...(top >= 0.5 ? { sets } : {}) } : null;
+    }
     case 'pct': {
       const pct = num(r.pct, 1, 200), kg = num(r.kg, 0.5, 2000);
       return pct ? { pct, ...(kg ? { kg } : {}) } : null;
@@ -145,24 +182,39 @@ export function resultOf(type, r) {
   }
 }
 
-/** A result for the day's WOD, by its score type. null when it does not say anything. */
+/** How it felt: the RPE (1 to 10) and a note, both optional. */
+const feel = v => {
+  const rpe = int(v.rpe, 1, 10), note = str(v.note, TEXT.note);
+  return { ...(rpe ? { rpe } : {}), ...(note ? { note } : {}) };
+};
+
+/** A result for the day's WOD (or its gymnastics / skill), by its score type. null when it does not say anything. */
 export function cleanScore(v, wod) {
   if (!v || typeof v !== 'object' || !wod) return null;
   const level = LEVELS.includes(v.level) ? v.level : 'rx';
   const type = SCORE_TYPES.includes(wod.score) ? wod.score : 'none';
   const result = resultOf(type, v.result);
   if (!result) return null;
-  const note = str(v.note, TEXT.note), team = wod.team ? str(v.team, TEXT.team) : '';
-  return { level, type, result, public: v.public !== false, ...(note ? { note } : {}), ...(team ? { team } : {}) };
+  const team = wod.team ? str(v.team, TEXT.team) : '';
+  return { level, type, result, public: v.public !== false, ...feel(v), ...(team ? { team } : {}) };
 }
+
+/** How a lift is logged: what the coach chose, the weight (of each set) when they chose nothing. */
+export const liftScoreOf = lift => (LIFT_SCORES.includes(lift?.score) ? lift.score : 'load');
 
 /** A result for one of the day's lifts, by what the coach asked for. null without one. */
 export function cleanLiftScore(v, lift) {
-  if (!v || typeof v !== 'object' || !LIFT_SCORES.includes(lift?.score)) return null;
-  const result = resultOf(lift.score, v.result);
+  if (!v || typeof v !== 'object' || !lift) return null;
+  const type = liftScoreOf(lift);
+  const result = resultOf(type, v.result);
   if (!result) return null;
-  const note = str(v.note, TEXT.note);
-  return { type: lift.score, result, public: v.public !== false, ...(note ? { note } : {}) };
+  return { type, result, public: v.public !== false, ...feel(v) };
+}
+
+/** Accessory work done, or the whole session marked complete: only for you and your coaches. */
+export function cleanDone(v) {
+  if (!v || typeof v !== 'object') return null;
+  return { type: 'none', result: { done: true }, public: false, ...feel(v) };
 }
 
 /** Whether a stored result was given the way the day asks now (a coach can change it after). */
@@ -191,6 +243,14 @@ export function createClubStore({ dir, now = Date.now } = {}) {
   const program = gid => { const p = read(gid, 'program.json'); p.days ||= {}; return p; };
 
   return {
+    /** When block 1 started: blocks are 4 weeks, the 4th a deload. null when the coach has not said. */
+    cycle: gid => program(gid).cycle || null,
+    setCycle(gid, start, by) {
+      const p = program(gid);
+      if (start) p.cycle = { start, by, at: now() };
+      else delete p.cycle;
+      write(gid, 'program.json', p);
+    },
     day: (gid, d) => program(gid).days[d] || null,
     /** The days from `from` to `to` (inclusive), oldest first. */
     days(gid, from, to) {
@@ -311,8 +371,9 @@ export function clubRoutes({ json, readBody, readSession, userById, org, budgets
       const today = todayOf(query(req).get('today'));
       const clubs = clubsOf(user.id).map(c => {
         const day = store.day(c.id, today);
+        const cycle = store.cycle(c.id);
         return { gym: { id: c.id, name: c.name }, role: c.role, public: store.pref(c.id, user.id)?.public !== false,
-          today: visible(day, c.role) ? strip({ d: today, ...day }) : null };
+          cycle: cycle ? { start: cycle.start } : null, today: visible(day, c.role) ? strip({ d: today, ...day }) : null };
       });
       json(res, 200, { clubs, today });
     }),
@@ -341,6 +402,16 @@ export function clubRoutes({ json, readBody, readSession, userById, org, budgets
       json(res, 200, { ok: true, day: day ? { d: body.d, ...day } : null });
     }),
 
+    /** A coach sets the day block 1 started (blocks of 4 weeks, the 4th a deload), or clears it with `start: null`. */
+    'POST /api/club/cycle': guard('club.write', async (req, res, user) => {
+      const body = await readBody(req);
+      const gid = idOf(body.gym);
+      if (roleIn(gid, user.id) !== 'coach') return json(res, 404, { error: 'no such club', code: 'not-found' });
+      if (body.start != null && !isISO(body.start)) return json(res, 400, { error: 'which day?', code: 'bad-day' });
+      store.setCycle(gid, body.start || null, user.id);
+      json(res, 200, { ok: true, cycle: body.start ? { start: body.start } : null });
+    }),
+
     /**
      * The day's results, the WOD's and each scored lift's: everyone's for a coach; for a member
      * their own and the ones others made public. With a benchmark, the asker's own earlier results
@@ -363,7 +434,11 @@ export function clubRoutes({ json, readBody, readSession, userById, org, budgets
       const scores = day.wod ? seen(store.scores(gid, d), day.wod.score) : [];
       const lifts = {};
       const liftScores = store.liftScores(gid, d);
-      for (const l of day.strength?.lifts || []) if (l.score) lifts[l.id] = seen(liftScores[l.id], l.score);
+      for (const l of day.strength?.lifts || []) lifts[l.id] = seen(liftScores[l.id], liftScoreOf(l));
+      const skill = day.skill ? seen(liftScores.skill, day.skill.score) : [];
+      // Accessory work and the session: yours only, coaches see them on your page.
+      const own = k => (liftScores[k]?.[user.id] ? { mine: true, ...liftScores[k][user.id] } : null);
+      const done = { acc: own('acc'), day: own('day') };
       let history = [];
       if (day.wod?.benchmark) {
         history = store.benchmarkDays(gid, day.wod.name).filter(x => x < d).map(x => {
@@ -371,7 +446,7 @@ export function clubRoutes({ json, readBody, readSession, userById, org, budgets
           return s && fits(s, day.wod.score) ? { d: x, level: s.level, result: s.result } : null;
         }).filter(Boolean);
       }
-      json(res, 200, { d, wod: day.wod || null, scores, lifts, history });
+      json(res, 200, { d, wod: day.wod || null, scores, lifts, skill, done, history });
     }),
 
     /**
@@ -387,14 +462,16 @@ export function clubRoutes({ json, readBody, readSession, userById, org, budgets
       const day = store.day(gid, body.d);
       if (!visible(day, role) || body.d > today) return json(res, 404, { error: 'nothing to log that day', code: 'no-day' });
       const part = body.part == null || body.part === 'wod' ? 'wod' : idOf(body.part);
-      const lift = part === 'wod' ? null : (day.strength?.lifts || []).find(l => l.id === part);
-      if (part === 'wod' ? !day.wod : !lift?.score) return json(res, 400, { error: 'nothing to score there', code: 'no-wod' });
-      const score = lift ? cleanLiftScore(body, lift) : cleanScore(body, day.wod);
+      const lift = PARTS.includes(part) ? null : (day.strength?.lifts || []).find(l => l.id === part);
+      const there = { wod: !!day.wod, skill: !!day.skill, acc: !!day.accessory, day: true }[part] ?? !!lift;
+      if (!there) return json(res, 400, { error: 'nothing to score there', code: 'no-wod' });
+      const score = part === 'wod' ? cleanScore(body, day.wod) : part === 'skill' ? cleanScore(body, day.skill)
+        : part === 'acc' || part === 'day' ? cleanDone(body) : cleanLiftScore(body, lift);
       if (!score) return json(res, 400, { error: 'no result', code: 'empty' });
-      if (lift) store.setLiftScore(gid, body.d, lift.id, user.id, score);
-      else store.setScore(gid, body.d, user.id, score);
-      // The choice is remembered for the next result.
-      store.setPref(gid, user.id, { public: score.public });
+      if (part === 'wod') store.setScore(gid, body.d, user.id, score);
+      else store.setLiftScore(gid, body.d, part, user.id, score);
+      // The choice is remembered for the next result (accessory work and the session are never shown).
+      if (part !== 'acc' && part !== 'day') store.setPref(gid, user.id, { public: score.public });
       json(res, 200, { ok: true, score: { who: person(user.id), mine: true, ...score } });
     }),
 

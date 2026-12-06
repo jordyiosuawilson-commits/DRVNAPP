@@ -5,7 +5,8 @@
 //   AMRAP       counts down from its length.
 //   EMOM        a new round every `every` seconds (60 by default) for its length.
 //   Tabata      work / rest × rounds, 20 s on, 10 s off, 8 times unless the coach set it otherwise.
-//   Intervals   work / rest × rounds as written.
+//   Intervals   work / rest × rounds as written; On/Off the same.
+//   Chipper     counts up, like For Time.
 //   Other       a stopwatch.
 //
 // Every clock starts with a 10 second "get ready": milliseconds below zero. No final rest after the
@@ -14,7 +15,7 @@
 // minute wakes up exactly where the clock is.
 
 export const PREP_MS = 10000
-export const CLOCK_FORMATS = ['fortime', 'amrap', 'emom', 'tabata', 'intervals', 'other']
+export const CLOCK_FORMATS = ['fortime', 'amrap', 'emom', 'tabata', 'intervals', 'chipper', 'onoff', 'other']
 
 const pos = (v, def) => (Number(v) > 0 ? Number(v) : def)
 
@@ -25,7 +26,8 @@ const pos = (v, def) => (Number(v) > 0 ? Number(v) : def)
 export function clockOf(w = {}) {
   const format = CLOCK_FORMATS.includes(w?.format) ? w.format : 'other'
   switch (format) {
-    case 'fortime': return { format, mode: 'up', cap: w.min > 0 ? Math.round(w.min * 60) : null }
+    case 'fortime':
+    case 'chipper': return { format, mode: 'up', cap: w.min > 0 ? Math.round(w.min * 60) : null }
     case 'amrap': return { format, mode: 'down', total: Math.round(pos(w.min, 12) * 60) }
     case 'emom': {
       const every = Math.round(pos(w.every, 60))
@@ -33,7 +35,8 @@ export function clockOf(w = {}) {
       return { format, mode: 'steps', rounds, steps: Array.from({ length: rounds }, (_, i) => ({ k: 'work', len: every, round: i + 1 })) }
     }
     case 'tabata':
-    case 'intervals': {
+    case 'intervals':
+    case 'onoff': {
       const tab = format === 'tabata'
       const work = Math.round(pos(w.work, tab ? 20 : 60))
       const rest = w.rest != null && Number(w.rest) >= 0 ? Math.round(Number(w.rest)) : tab ? 10 : 0

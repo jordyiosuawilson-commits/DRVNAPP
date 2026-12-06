@@ -1,8 +1,7 @@
 // @vitest-environment happy-dom
-// DRIVEN club programming on screen (views/Club.jsx, views/ClubEdit.jsx, components/ClubCard.jsx):
-// a member's day with their own loads, the WOD at each level, logging a result public or private,
-// the leaderboard and a benchmark PR; a coach's draft and the way to the editor; the editor's
-// save, copy and clear; and the card on Home.
+// DRIVEN club programming for coaches (views/ClubEdit.jsx) and the card on Home
+// (components/ClubCard.jsx): the editor's save, copy and clear, and today's session at each club.
+// The day itself, as members and coaches read and log it, is views/Today.test.jsx.
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -54,9 +53,9 @@ vi.mock('../coach.css', () => ({}))
 
 const { bindUI } = await import('../components/ui.jsx')
 bindUI(useUI)
-const { default: Club } = await import('./Club.jsx')
 const { default: ClubEdit, dayOut } = await import('./ClubEdit.jsx')
 const { default: ClubCard, clubCardText } = await import('../components/ClubCard.jsx')
+const { forgetClubs } = await import('../lib/club-api.js')
 
 const roots = []
 function render(el) {
@@ -94,6 +93,7 @@ const mia = { id: 'u_mia', name: 'Mia' }
 const tom = { id: 'u_tom', name: 'Tom' }
 
 beforeEach(() => {
+  forgetClubs()
   document.body.innerHTML = ''
   for (const k of ['gets', 'posts', 'navs', 'started', 'confirms', 'datePicks']) mocks[k].length = 0
   mocks.params = {}
@@ -112,310 +112,6 @@ const program = (days, clubs = [club()]) => {
   mocks.answers['/api/club'] = { clubs, today }
   mocks.answers['/api/club/days'] = q => ({ days: Object.entries(days).filter(([d]) => d >= q.get('from') && d <= q.get('to')).map(([d, day]) => ({ d, ...day })) })
 }
-
-describe('a member’s day', () => {
-  it('shows the parts, the strength at their own loads, and starts it as a workout', async () => {
-    program({ [today]: fran })
-    mocks.answers['/api/club/scores'] = { d: today, wod: fran.wod, scores: [], history: [] }
-    mocks.oneRM['0043'] = 127
-    const host = render(<Club />)
-    await settle()
-    expect(host.querySelector('h1').textContent).toBe('DRIVEN Pro Club')
-    expect(host.querySelector('.club-title').textContent).toBe('Heavy Friday')
-    expect(host.textContent).toContain('3 rounds: 200 m row')
-    expect(host.textContent).toContain(exName('0043'))
-    expect(host.textContent).toContain('Your 1RM: 127 kg')
-    const rows = [...host.querySelectorAll('.club-row')].map(r => r.textContent)
-    expect(rows).toEqual(['5 × 3 @ 80%102.5 kg', '1 × 1 @ 90%115 kg'])
-    expect(host.textContent).toContain('Rest 2 min')
-    expect(host.textContent).toContain('Accessory & skill')
-    expect(host.querySelector('.club-day.on.today')).toBeTruthy()
-    click(button(host, 'Start the strength'))
-    expect(mocks.started).toEqual([[[{ id: '0043', sets: [...Array(5).fill({ w: 102.5, r: 3 }), { w: 115, r: 1 }] }], 'Heavy Friday']])
-  })
-
-  it('asks for a weight that feels right without a 1RM, and starts only today', async () => {
-    const tomorrow = addDays(today, 1)
-    program({ [today]: { strength: fran.strength }, [tomorrow]: { strength: fran.strength } })
-    const host = render(<Club />)
-    await settle()
-    expect(host.textContent).toContain('No 1RM yet: pick a weight that feels right')
-    expect(host.querySelectorAll('.club-row b')).toHaveLength(0)
-    mocks.search = '?gym=g_pro&d=' + tomorrow
-    const later = render(<Club />)
-    await settle()
-    expect(later.textContent).toContain(exName('0043'))
-    expect(button(later, 'Start the strength')).toBeUndefined()
-  })
-
-  it('shows the WOD at each level, the leaderboard in order with the member’s own row, and their best before', async () => {
-    program({ [today]: fran })
-    mocks.answers['/api/club/scores'] = {
-      d: today, wod: fran.wod,
-      scores: [
-        { who: mia, mine: false, level: 'sc', result: { sec: 200 }, public: true },
-        { who: kai, mine: true, level: 'rx', result: { sec: 300 }, public: false, note: 'Unbroken thrusters' },
-        { who: tom, mine: false, level: 'rx', result: { capped: true, reps: 80 }, public: true },
-      ],
-      history: [{ d: '2026-09-04', level: 'rx', result: { sec: 342 } }],
-    }
-    const host = render(<Club />)
-    await settle()
-    expect(host.textContent).toContain('Fran')
-    expect(host.querySelector('.club-bm').textContent).toBe('Benchmark')
-    expect(host.querySelector('.club-format').textContent).toBe('For Time · 10 min cap')
-    const wodText = () => host.querySelector('.club-format ~ .club-text').textContent
-    expect(wodText()).toContain('pull-ups')
-    click(seg(host, 'Sc'))
-    expect(wodText()).toContain('ring rows')
-    const lb = [...host.querySelectorAll('.club-lb-r')].map(r => [r.querySelector('.club-lb-k').textContent, r.querySelector('.club-lb-m b').textContent, r.querySelector('.club-lb-e').textContent])
-    expect(lb).toEqual([['1', 'You', 'Rx5:00'], ['2', 'Tom', 'RxCapped · 80 reps'], ['3', 'Mia', 'Sc3:20']])
-    expect(host.querySelector('.club-lb-r.mine .club-lb-lock')).toBeTruthy()
-    expect(host.textContent).toContain('Unbroken thrusters')
-    expect(host.textContent).toContain('Your best before: 5:42 (Rx,')
-    expect(host.querySelector('.club-mine .club-pr').textContent).toBe('PR')
-    expect(host.textContent).toContain('A result you keep private is seen only by you and your coaches.')
-    expect(button(host, 'Log your result')).toBeUndefined()
-  })
-
-  it('logs a result at a level, public by default, and keeps it private when asked', async () => {
-    program({ [today]: fran })
-    let scores = []
-    mocks.answers['/api/club/scores'] = () => ({ d: today, wod: fran.wod, scores, history: [] })
-    mocks.answers['POST /api/club/score'] = b => { scores = [{ who: kai, mine: true, level: b.level, result: b.result, public: b.public }]; return { ok: true } }
-    const host = render(<Club />)
-    await settle()
-    expect(host.textContent).toContain('No results yet. Be the first.')
-    click(button(host, 'Log your result'))
-    let sheet = renderSheet()
-    expect(sheet.textContent).toContain('Fran · For Time · 10 min cap')
-    click(seg(sheet, 'Sc'))
-    expect(button(sheet, 'Save result').disabled).toBe(true)
-    setValue(byLabel(sheet, 'Your time'), '4.50')
-    expect(sheet.textContent).toContain('Everyone in the club sees it.')
-    await act(async () => { click(button(sheet, 'Save result')) })
-    await settle()
-    expect(mocks.posts.at(-1)).toEqual(['/api/club/score', { gym: 'g_pro', d: today, today, level: 'sc', result: { sec: 290 }, note: '', public: true }])
-    expect(useUI.getState().sheets).toHaveLength(0)
-    expect(host.querySelector('.club-mine').textContent).toContain('4:50')
-
-    click(button(host, 'Edit'))
-    sheet = renderSheet()
-    expect(byLabel(sheet, 'Your time').value).toBe('4:50')
-    click([...sheet.querySelectorAll('[role="switch"]')].at(-1))
-    expect(sheet.textContent).toContain('Only you and your coaches see it.')
-    await act(async () => { click(button(sheet, 'Save result')) })
-    await settle()
-    expect(mocks.posts.at(-1)[1]).toMatchObject({ level: 'sc', result: { sec: 290 }, public: false })
-
-    click(button(host, 'Edit'))
-    sheet = renderSheet()
-    await act(async () => { click(button(sheet, 'Remove my result')) })
-    await settle()
-    expect(mocks.posts.at(-1)).toEqual(['/api/club/score/delete', { gym: 'g_pro', d: today }])
-  })
-
-  it('logs a capped time, an AMRAP and a team WOD the way each is scored', async () => {
-    const amrap = { wod: { format: 'amrap', score: 'rounds', min: 20, team: 2, levels: { rx: 'Cindy, in pairs' } } }
-    program({ [today]: amrap })
-    mocks.answers['/api/club/scores'] = { d: today, wod: amrap.wod, scores: [], history: [] }
-    const host = render(<Club />)
-    await settle()
-    expect(host.querySelector('.club-format').textContent).toBe('AMRAP 20 min · In pairs')
-    expect(host.querySelector('.club-levels')).toBeNull()
-    click(button(host, 'Log your result'))
-    const sheet = renderSheet()
-    setValue(byLabel(sheet, 'Rounds'), '14')
-    setValue(byLabel(sheet, 'Extra reps'), '7')
-    setValue(byLabel(sheet, 'Who you did it with'), 'Mia')
-    await act(async () => { click(button(sheet, 'Save result')) })
-    expect(mocks.posts.at(-1)[1]).toMatchObject({ level: 'rx', result: { rounds: 14, reps: 7 }, team: 'Mia' })
-  })
-
-  it('says why a day is empty, a future one included, and waits for the coach', async () => {
-    program({})
-    const host = render(<Club />)
-    await settle()
-    expect(host.textContent).toContain('A rest day, or nothing posted for it.')
-    expect(button(host, 'Program this day')).toBeUndefined()
-    mocks.search = '?gym=g_pro&d=' + addDays(today, 2)
-    const later = render(<Club />)
-    await settle()
-    expect(later.textContent).toContain('Your coach has not put this day up yet.')
-  })
-
-  it('moves between days and weeks in the address', async () => {
-    program({ [today]: fran })
-    mocks.answers['/api/club/scores'] = { d: today, wod: fran.wod, scores: [], history: [] }
-    const host = render(<Club />)
-    await settle()
-    click(host.querySelector('[aria-label="Next week"]'))
-    expect(mocks.navs.at(-1)).toEqual(['/club?gym=g_pro&d=' + addDays(today, 7), { replace: true }])
-    expect(host.querySelectorAll('.club-day')).toHaveLength(7)
-    expect(host.querySelector('.club-day.on i').className).toBe('set')
-  })
-})
-
-describe('every way a coach can ask for a result', () => {
-  const logWith = async (wod, fill, extra = {}) => {
-    program({ [today]: { wod: { format: 'other', levels: { rx: 'Work' }, ...wod } } })
-    mocks.answers['/api/club/scores'] = { d: today, wod, scores: [], lifts: {}, history: [] }
-    const host = render(<Club />)
-    await settle()
-    click(button(host, extra.button || 'Log your result'))
-    const sheet = renderSheet()
-    for (const [label, value] of fill) setValue(byLabel(sheet, label), value)
-    await act(async () => { click(button(sheet, extra.save || 'Save result')) })
-    return { host, sheet, body: mocks.posts.at(-1)?.[1] }
-  }
-
-  it('shows how to score it, and asks for exactly that', async () => {
-    const { host, body } = await logWith({ format: 'intervals', work: 60, rest: 60, rounds: 5, score: 'cal', scoreNote: 'Total calories, all 5 rounds' }, [['Calories', '88']])
-    expect(host.querySelector('.club-how').textContent).toBe('Score: Total calories, all 5 rounds')
-    expect(body.result).toEqual({ cal: 88 })
-  })
-  it('takes rounds completed, metres, a longest time and points', async () => {
-    expect((await logWith({ format: 'emom', min: 20, score: 'completed' }, [['Rounds or minutes completed', '14']])).body.result).toEqual({ rounds: 14 })
-    expect((await logWith({ score: 'dist' }, [['Metres', '2150']])).body.result).toEqual({ m: 2150 })
-    expect((await logWith({ score: 'hold' }, [['Your longest time', '1:35']])).body.result).toEqual({ sec: 95 })
-    expect((await logWith({ score: 'points' }, [['Points', '87.5']])).body.result).toEqual({ pts: 87.5 })
-  })
-  it('names the score type when the coach wrote no note, and a WOD that is not scored is marked done', async () => {
-    const { host, body } = await logWith({ score: 'none' }, [], { save: 'Mark it done' })
-    expect(host.querySelector('.club-how')).toBeNull()
-    expect(body.result).toEqual({ done: true })
-    const timed = await logWith({ score: 'reps' }, [['Total reps', '120']])
-    expect(timed.host.querySelector('.club-how').textContent).toBe('Score: Total reps')
-  })
-  it('works a weight out as a percent of the athlete’s own 1RM', async () => {
-    mocks.oneRM['0043'] = 128
-    const day = { strength: { lifts: [{ id: 'lsq', ex: '0043', score: 'pct', rows: [{ sets: 1, reps: 1 }] }] } }
-    program({ [today]: day })
-    mocks.answers['/api/club/scores'] = { d: today, wod: null, scores: [], lifts: { lsq: [] }, history: [] }
-    const host = render(<Club />)
-    await settle()
-    click(button(host, 'Log your weight'))
-    const sheet = renderSheet()
-    expect(sheet.querySelector('.club-levels')).toBeNull()
-    setValue(byLabel(sheet, 'Weight (kg)'), '105')
-    expect(sheet.querySelector('.club-hint').textContent).toBe('82% of your 1RM of 128 kg')
-    await act(async () => { click(button(sheet, 'Save result')) })
-    expect(mocks.posts.at(-1)).toEqual(['/api/club/score', { gym: 'g_pro', d: today, today, part: 'lsq', result: { pct: 82, kg: 105 }, note: '', public: true }])
-  })
-})
-
-describe('a scored lift', () => {
-  const day = {
-    strength: { lifts: [
-      { id: 'lsq', ex: '0043', score: 'load', rows: [{ sets: 1, reps: 1 }] },
-      { id: 'lpr', name: 'Strict press', rows: [{ sets: 5, reps: 5 }] },
-    ] },
-    wod: fran.wod,
-  }
-  it('has its own result and leaderboard, without levels, apart from the WOD', async () => {
-    program({ [today]: day })
-    mocks.answers['/api/club/scores'] = {
-      d: today, wod: fran.wod, history: [],
-      scores: [{ who: mia, mine: false, level: 'rx', result: { sec: 400 }, public: true }],
-      lifts: { lsq: [{ who: kai, mine: true, result: { kg: 140 }, public: true }, { who: mia, mine: false, result: { kg: 150 }, public: true }] },
-    }
-    const host = render(<Club />)
-    await settle()
-    const lift = host.querySelector('.club-lift-score')
-    expect(host.querySelectorAll('.club-lift-score')).toHaveLength(1)
-    expect(lift.querySelector('.club-mine').textContent).toContain('140 kg')
-    expect(lift.querySelector('.club-mine .club-lv')).toBeNull()
-    expect([...lift.querySelectorAll('.club-lb-r')].map(r => r.textContent)).toEqual(['1MMia150 kg', '2KYou140 kg'])
-    expect(button(host, 'Log your result')).toBeTruthy()
-    click(lift.querySelector('.club-mine button'))
-    const sheet = renderSheet()
-    expect(byLabel(sheet, 'Weight (kg)').value).toBe('140')
-    await act(async () => { click(button(sheet, 'Remove my result')) })
-    expect(mocks.posts.at(-1)).toEqual(['/api/club/score/delete', { gym: 'g_pro', d: today, part: 'lsq' }])
-  })
-  it('loads results for a day with scored lifts and no WOD', async () => {
-    program({ [today]: { strength: day.strength } })
-    mocks.answers['/api/club/scores'] = { d: today, wod: null, scores: [], lifts: { lsq: [] }, history: [] }
-    const host = render(<Club />)
-    await settle()
-    expect(mocks.gets.some(p => p.startsWith('/api/club/scores'))).toBe(true)
-    expect(button(host, 'Log your weight')).toBeTruthy()
-  })
-})
-
-describe('the clock', () => {
-  it('opens from the WOD at the level being read', async () => {
-    program({ [today]: fran })
-    mocks.answers['/api/club/scores'] = { d: today, wod: fran.wod, scores: [], lifts: {}, history: [] }
-    const host = render(<Club />)
-    await settle()
-    click(seg(host, 'Sc'))
-    click(button(host, 'Start the clock'))
-    expect(mocks.navs.at(-1)[0]).toBe('/timer?gym=g_pro&d=' + today + '&lv=sc')
-  })
-  it('hands its time back to log, once', async () => {
-    program({ [today]: fran })
-    mocks.answers['/api/club/scores'] = { d: today, wod: fran.wod, scores: [], lifts: {}, history: [] }
-    mocks.search = '?gym=g_pro&d=' + today
-    mocks.state = { log: { time: '7:42' } }
-    render(<Club />)
-    await settle()
-    expect(useUI.getState().sheets).toHaveLength(1)
-    const sheet = renderSheet()
-    expect(byLabel(sheet, 'Your time').value).toBe('7:42')
-    expect(mocks.navs.at(-1)).toEqual(['/club?gym=g_pro&d=' + today, { replace: true }])
-  })
-})
-
-describe('a coach', () => {
-  it('sees a draft as one, every result, and the way to the editor', async () => {
-    mocks.user = { id: 'u_jordy', name: 'Jordy' }
-    program({ [today]: { ...fran, published: false } }, [club('coach')])
-    mocks.answers['/api/club/scores'] = { d: today, wod: fran.wod, scores: [{ who: kai, mine: false, level: 'rx', result: { sec: 300 }, public: false }], history: [] }
-    const host = render(<Club />)
-    await settle()
-    expect(host.textContent).toContain('You program this club')
-    expect(host.textContent).toContain('Draft: members do not see it yet')
-    expect(host.querySelector('.club-day.on i').className).toBe('draft')
-    expect(host.querySelector('.club-lb-lock')).toBeTruthy()
-    expect(host.textContent).toContain('You see every result. Members see the public ones and their own.')
-    click(button(host, 'Edit this day'))
-    expect(mocks.navs.at(-1)).toEqual(['/club/edit/' + today + '?gym=g_pro', undefined])
-  })
-
-  it('is offered to program an empty day', async () => {
-    program({}, [club('coach')])
-    const host = render(<Club />)
-    await settle()
-    expect(host.textContent).toContain('Write the warm-up, strength, WOD and accessory work for this day.')
-    click(button(host, 'Program this day'))
-    expect(mocks.navs.at(-1)[0]).toBe('/club/edit/' + today + '?gym=g_pro')
-  })
-
-  it('switches between clubs', async () => {
-    program({}, [club('coach'), { ...club('member'), gym: { id: 'g_two', name: 'Second club' } }])
-    mocks.search = '?gym=g_two'
-    const host = render(<Club />)
-    await settle()
-    expect(host.querySelector('h1').textContent).toBe('Second club')
-    expect(host.querySelector('[aria-label="Switch club"]')).toBeTruthy()
-    expect(mocks.gets.some(p => p.startsWith('/api/club/days?gym=g_two'))).toBe(true)
-  })
-})
-
-describe('without a club', () => {
-  it('says how to join, and when coaching is off', async () => {
-    mocks.answers['/api/club'] = { clubs: [], today }
-    let host = render(<Club />)
-    await settle()
-    expect(host.textContent).toContain('You are not in a club yet')
-    expect(host.textContent).toContain('Ask your coach for the club code')
-    mocks.config = { trainers: { on: false } }
-    host = render(<Club />)
-    await settle()
-    expect(host.textContent).toContain('Club programming needs an account on a server with coaching switched on.')
-  })
-})
 
 describe('the editor', () => {
   const open = async (day, d = today) => {
@@ -440,6 +136,14 @@ describe('the editor', () => {
       wod: { name: '', benchmark: false, format: 'amrap', score: 'rounds', min: 12, team: 1, levels: { rx: 'Burpees', sc: 'Step-ups' } },
     })
     expect(dayOut({ ...f, wod: { ...f.wod, levels: { rx: '' } } }).wod).toBeNull()
+    // How strength is done goes only when it is not plain sets x reps, with what that way needs.
+    expect(dayOut({ ...f, strength: { ...f.strength, format: 'sets', rest: 120, min: 15, every: 90 } }).strength).toEqual({ lifts: [{ ex: '0043', rows: [{ sets: 5, reps: 3, pct: 80 }] }], note: '', rest: 120 })
+    expect(dayOut({ ...f, strength: { ...f.strength, format: 'emom', rest: 120, min: 10, every: 120 } }).strength).toMatchObject({ format: 'emom', min: 10, every: 120 })
+    expect(dayOut({ ...f, strength: { ...f.strength, format: 'emom', rest: 120 } }).strength.rest).toBeUndefined()
+    // Gymnastics only when written; a recovery day is only that, whatever else is in the form.
+    expect(dayOut({ ...f, skill: { format: 'emom', score: 'none', scoreNote: 'x', levels: { rx: ' C2B ' } } }).skill).toEqual({ format: 'emom', score: 'none', scoreNote: '', levels: { rx: 'C2B' } })
+    expect(dayOut({ ...f, skill: { format: 'emom', levels: { rx: '' } } })).not.toHaveProperty('skill')
+    expect(dayOut({ ...f, recovery: { on: true, text: ' Zone 2 ' } })).toEqual({ title: 'T', published: false, recovery: { text: 'Zone 2' } })
   })
 
   it('writes a new day: a lift at a percentage, the WOD at two levels, saved for members', async () => {
@@ -447,7 +151,7 @@ describe('the editor', () => {
     expect(host.querySelector('h1').textContent).toBe('Program the day')
     expect(button(host, 'Save the day').disabled).toBe(true)
     expect(button(host, 'Clear the day')).toBeUndefined()
-    setValue(byLabel(host, 'Title'), 'Heavy Friday')
+    setValue(byLabel(host, 'Day focus'), 'Heavy Friday')
     click([...host.querySelectorAll('.lrow')].find(r => r.textContent === 'Add a lift'))
     click(host.querySelector('.clubed-ex'))
     expect(host.querySelector('.clubed-ex').textContent).toContain(exName('0043'))
@@ -468,7 +172,7 @@ describe('the editor', () => {
         wod: { name: 'Fran', format: 'fortime', score: 'time', min: 10, team: 1, levels: { rx: '21-15-9 thrusters, pull-ups', sc: '21-15-9 ring rows' } },
       },
     })
-    expect(mocks.navs.at(-1)).toEqual(['/club?gym=g_pro&d=' + today, { replace: true }])
+    expect(mocks.navs.at(-1)).toEqual(['/home?gym=g_pro&d=' + today, { replace: true }])
   })
 
   it('picks how members log the WOD and each lift, with a note on how to score', async () => {
@@ -476,10 +180,11 @@ describe('the editor', () => {
     expect(host.textContent).toContain('Members enter their time, or their reps if the cap stops them.')
     setValue(byLabel(host, 'How to score'), 'Your time, or reps at the cap')
     const membersLog = [...host.querySelectorAll('.clubed-lift .lrow')].find(r => r.textContent.startsWith('Members log'))
-    expect(membersLog.textContent).toContain('Nothing')
+    expect(membersLog.textContent).toContain('Each set, no leaderboard')
+    expect(host.textContent).toContain('Members log the weight of each set. Only they and their coaches see it.')
     click(membersLog)
     const sheet = renderSheet()
-    expect([...sheet.querySelectorAll('button')].map(b => b.textContent.trim()).filter(Boolean)).toEqual(expect.arrayContaining(['Nothing', 'Weight lifted', 'Percent of 1RM', 'Total reps']))
+    expect([...sheet.querySelectorAll('button')].map(b => b.textContent.trim()).filter(Boolean)).toEqual(expect.arrayContaining(['Each set, no leaderboard', 'Weight lifted', 'Percent of 1RM', 'Total reps']))
     click([...sheet.querySelectorAll('button')].find(b => b.textContent.trim() === 'Percent of 1RM'))
     expect(host.textContent).toContain('It gets its own leaderboard.')
     await act(async () => { click(button(host, 'Save the day')) })
@@ -508,7 +213,7 @@ describe('the editor', () => {
     click([...host.querySelectorAll('.lrow')].find(r => r.textContent.includes('Start from another day')))
     await act(async () => { mocks.datePicks.at(-1).onPick(other) })
     await settle()
-    expect(byLabel(host, 'Title').value).toBe('Team day')
+    expect(byLabel(host, 'Day focus').value).toBe('Team day')
     expect(byLabel(host, 'Rx: the workout as written').value).toBe('Partner chipper')
     expect(useUI.getState().toastMsg).toContain('Copied from')
     click(button(host, 'Clear the day'))
@@ -516,17 +221,105 @@ describe('the editor', () => {
     await act(async () => { await mocks.confirms.at(-1).onConfirm() })
     expect(mocks.posts.at(-1)).toEqual(['/api/club/day', { gym: 'g_pro', d: today, day: null }])
   })
+
+  it('writes gymnastics, the strength format and rest, and coach notes on the metcon', async () => {
+    const host = await open(fran)
+    const strength = host.querySelector('.clubed-strength')
+    click([...strength.querySelectorAll('.lrow')].find(r => r.textContent.startsWith('How it is done')))
+    let sheet = renderSheet()
+    expect([...sheet.querySelectorAll('button')].map(b => b.textContent.trim()).filter(Boolean)).toEqual(expect.arrayContaining(['Sets × Reps', 'Build to heavy', 'EMOM']))
+    click([...sheet.querySelectorAll('button')].find(b => b.textContent.trim() === 'Build to heavy'))
+    setValue(byLabel(strength, 'Length (min)'), '15')
+    setValue(byLabel(strength, 'Rest between sets (seconds)'), '120')
+    const skill = host.querySelector('.clubed-skill')
+    expect(byLabel(skill, 'Skill name')).toBeNull()
+    click([...skill.querySelectorAll('.lrow')].find(r => r.textContent === 'Add gymnastics or skill work'))
+    setValue(byLabel(skill, 'Skill name'), 'Strict pull-ups')
+    setValue(byLabel(skill, 'Every (seconds)'), '120')
+    setValue(byLabel(skill, 'Length (min)'), '10')
+    setValue(byLabel(skill, 'Rx: the workout as written'), '5 strict pull-ups')
+    setValue(byLabel(skill, 'Sc (optional): the scaled version'), '8 ring rows')
+    setValue(byLabel(skill, 'Coach notes'), 'Dead hang every rep.')
+    setValue(byLabel(host.querySelector('.clubed-wod'), 'Coach notes'), 'A sprint. Big sets on the thrusters.')
+    await act(async () => { click(button(host, 'Save the day')) })
+    await settle()
+    const { day } = mocks.posts.at(-1)[1]
+    expect(day.strength).toMatchObject({ format: 'build', min: 15, rest: 120, note: 'Rest 2 min' })
+    expect(day.skill).toMatchObject({ name: 'Strict pull-ups', format: 'emom', every: 120, min: 10, score: 'completed', note: 'Dead hang every rep.', levels: { rx: '5 strict pull-ups', sc: '8 ring rows' } })
+    expect(day.wod).toMatchObject({ name: 'Fran', note: 'A sprint. Big sets on the thrusters.' })
+  })
+
+  it('opens gymnastics already written and takes it away', async () => {
+    const host = await open({ ...fran, skill: { name: 'HSPU', format: 'emom', every: 120, min: 12, score: 'none', levels: { rx: '5 strict HSPU' } } })
+    const skill = host.querySelector('.clubed-skill')
+    expect(byLabel(skill, 'Skill name').value).toBe('HSPU')
+    click([...skill.querySelectorAll('.lrow')].find(r => r.textContent === 'Remove the gymnastics'))
+    expect(byLabel(skill, 'Skill name')).toBeNull()
+    await act(async () => { click(button(host, 'Save the day')) })
+    await settle()
+    expect(mocks.posts.at(-1)[1].day).not.toHaveProperty('skill')
+  })
+
+  it('makes a rest or recovery day, keeping the session out of it', async () => {
+    const host = await open(fran)
+    const rec = host.querySelector('.clubed-recovery')
+    click(rec.querySelector('[role="switch"]'))
+    expect(host.querySelector('.clubed-strength')).toBeNull()
+    expect(host.querySelector('.clubed-wod')).toBeNull()
+    expect(host.textContent).toContain('Leave it empty for a full rest day.')
+    setValue(byLabel(rec, 'Recovery'), 'Zone 2 run 30-45 min')
+    await act(async () => { click(button(host, 'Save the day')) })
+    await settle()
+    expect(mocks.posts.at(-1)[1].day).toEqual({ title: 'Heavy Friday', published: true, recovery: { text: 'Zone 2 run 30-45 min' } })
+  })
+
+  it('saves a plain rest day, and opens one with its switch on', async () => {
+    let host = await open(null)
+    click(host.querySelector('.clubed-recovery [role="switch"]'))
+    expect(button(host, 'Save the day').disabled).toBe(false)
+    await act(async () => { click(button(host, 'Save the day')) })
+    await settle()
+    expect(mocks.posts.at(-1)[1].day).toEqual({ title: '', published: true, recovery: { text: '' } })
+    host = await open({ recovery: { text: 'Mobility' }, published: true })
+    expect(host.querySelector('.clubed-recovery [role="switch"]').getAttribute('aria-checked')).toBe('true')
+    expect(byLabel(host, 'Recovery').value).toBe('Mobility')
+  })
+
+  it('sets when block 1 started and shows the block and week of the day', async () => {
+    let host = await open(fran)
+    let row = host.querySelector('.clubed-block .lrow')
+    expect(row.textContent).toContain('Training blocks')
+    expect(row.textContent).toContain('Set when block 1 started')
+    click(row)
+    const start = addDays(today, -21)
+    expect(mocks.datePicks.at(-1).label).toBe('When did block 1 start?')
+    await act(async () => { await mocks.datePicks.at(-1).onPick(start) })
+    await settle()
+    expect(mocks.posts.at(-1)).toEqual(['/api/club/cycle', { gym: 'g_pro', start }])
+    row = host.querySelector('.clubed-block .lrow')
+    expect(row.textContent).toContain('Block 1 · Week 4 · Deload')
+    // Another coach, another visit: the club tells the editor where its blocks start.
+    forgetClubs()
+    mocks.params = { d: today }
+    program({ [today]: fran }, [club('coach', { cycle: { start: addDays(today, -28) } })])
+    host = render(<ClubEdit />)
+    await settle()
+    expect(host.querySelector('.clubed-block .lrow').textContent).toContain('Block 2 · Week 1')
+  })
 })
 
 describe('the card on Home', () => {
   it('reads today’s session, a coach’s empty day, and nothing for a member without one', () => {
     expect(clubCardText(club('member', { today: { d: today, ...fran } }))).toEqual({
-      title: 'Heavy Friday', sub: 'For Time · 10 min cap · Warm-up · Strength · WOD · Accessory', draft: false,
+      title: 'Heavy Friday', sub: 'For Time · 10 min cap · Warm-up · Strength · Metcon · Accessories', draft: false,
     })
     expect(clubCardText(club('member', { today: { d: today, wod: { name: 'Cindy', format: 'amrap', min: 20, levels: { rx: 'x' } } } })).title).toBe('Cindy')
     expect(clubCardText(club('member', { today: { d: today, warmup: 'Jog' } }))).toEqual({ title: 'Today’s session', sub: 'Warm-up', draft: false })
     expect(clubCardText(club('coach'))).toEqual({ title: 'Nothing programmed today', sub: 'Write today’s session for your club.', edit: true })
     expect(clubCardText(club('member'))).toBeNull()
+    expect(clubCardText(club('member', { today: { d: today, skill: { levels: { rx: 'C2B' } }, wod: { format: 'amrap', min: 12, levels: { rx: 'x' } } } })).sub).toBe('AMRAP 12 min · Gymnastics · Metcon')
+    expect(clubCardText(club('member', { today: { d: today, recovery: { text: 'Zone 2 run' } } }))).toEqual({ title: 'Recovery', sub: 'Zone 2 run', draft: false })
+    expect(clubCardText(club('member', { today: { d: today, recovery: {} } })).title).toBe('Rest day')
   })
 
   it('shows a card per club and opens the day or the editor', async () => {
@@ -538,7 +331,7 @@ describe('the card on Home', () => {
     expect(cards[0].textContent).toContain('DRIVEN Pro Club · draft')
     expect(cards[0].textContent).toContain('Heavy Friday')
     click(cards[0].querySelector('button, [role="button"], a') || cards[0].querySelector('.card-head'))
-    expect(mocks.navs.at(-1)[0]).toBe('/club?gym=g_pro')
+    expect(mocks.navs.at(-1)[0]).toBe('/home?gym=g_pro')
     click(cards[1].querySelector('button, [role="button"], a') || cards[1].querySelector('.card-head'))
     expect(mocks.navs.at(-1)[0]).toBe('/club/edit/' + today + '?gym=g_two')
   })

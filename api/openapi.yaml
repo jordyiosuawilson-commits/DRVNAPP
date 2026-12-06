@@ -5692,7 +5692,7 @@ paths:
       operationId: clubList
       summary: 'DRIVEN club programming: your clubs and today''s session'
       description: >-
-        The gyms you coach (lead or trainer) or belong to, your role in each, whether your results go on the leaderboard by default, and today's programmed day (a draft only for coaches).
+        The gyms you coach (lead or trainer) or belong to, your role in each, whether your results go on the leaderboard by default, when block 1 started (`cycle: { start }`, or null: blocks are 4 weeks, the 4th a deload), and today's programmed day (a draft only for coaches).
       parameters:
         - in: query
           name: today
@@ -5701,7 +5701,7 @@ paths:
           description: Your date (YYYY-MM-DD), used when within a day and a half of the server's.
       responses:
         '200':
-          description: '`{ clubs: [{ gym, role, public, today }], today }`.'
+          description: '`{ clubs: [{ gym, role, public, cycle, today }], today }`.'
           content:
             application/json:
               schema: { type: object }
@@ -5743,7 +5743,7 @@ paths:
           schema: { type: string }
       responses:
         '200':
-          description: '`{ role, today, days: [{ d, title?, warmup?, strength?, wod?, accessory?, published }] }`.'
+          description: '`{ role, today, days: [{ d, title?, warmup?, strength?, skill?, wod?, accessory?, recovery?, published }] }`.'
           content:
             application/json:
               schema: { type: object }
@@ -5770,7 +5770,7 @@ paths:
       operationId: clubDaySave
       summary: 'DRIVEN club programming: a coach writes or clears a day'
       description: >-
-        `day: null` clears it. A day holds a title, the warm-up, the strength lifts (id, exercise, rows of sets, reps and a percentage of the 1RM, and `score`: load, pct or reps when members log a result for it), the WOD (format, minutes, how it is scored and `scoreNote`, the text per scaling level rxplus, rx, int, sc, team size, benchmark) and accessory work; `published: false` keeps it a draft.
+        `day: null` clears it. A day holds a title (the day's focus), the warm-up, strength (its lifts: id, exercise, rows of sets, reps and a percentage of the 1RM, and `score`: load, pct or reps, the weight when not said; and `format`: sets, build or emom, `rest` seconds between sets, `min` its time window, `every` for an EMOM, `note`), gymnastics / skill as `skill` and the WOD as `wod` (each: format fortime, amrap, emom, tabata, intervals, chipper, onoff or other, minutes, work, rest and rounds, how it is scored and `scoreNote`, the text per scaling level rxplus, rx, int, sc, the coach's `note`, team size, benchmark), accessory and cool-down work, and `recovery: { text? }` for a recovery or rest day; `published: false` keeps it a draft.
       requestBody:
         required: true
         content:
@@ -5805,13 +5805,53 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
 
+  /api/club/cycle:
+    post:
+      tags: [trainers]
+      operationId: clubCycle
+      summary: 'DRIVEN club programming: a coach sets when block 1 started'
+      description: >-
+        Blocks are 4 weeks, counted from `start`; the 4th week of each is a deload. `start: null` clears it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [gym]
+              properties:
+                gym: { type: string }
+                start: { type: string, format: date, nullable: true }
+      responses:
+        '200':
+          description: '`{ ok, cycle }`.'
+          content:
+            application/json:
+              schema: { type: object }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '400':
+          description: Not a date (`bad-day`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: Not a coach of that club, or `trainers-off`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429':
+          description: Over the account budget (`rate-limited`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
   /api/club/scores:
     get:
       tags: [trainers]
       operationId: clubScores
       summary: 'DRIVEN club programming: the day''s results'
       description: >-
-        The WOD's results and each scored lift's. A coach sees every result; a member their own and the ones others made public. A result given some other way than the day now asks is left out. For a benchmark, the asker's own earlier results of it too.
+        The results of the WOD, of each lift and of gymnastics / skill. A coach sees every result; a member their own and the ones others made public. A result given some other way than the day now asks is left out. `done` holds your own accessory work marked done and the session marked complete. For a benchmark, the asker's own earlier results of it too.
       parameters:
         - in: query
           name: gym
@@ -5827,7 +5867,7 @@ paths:
           schema: { type: string }
       responses:
         '200':
-          description: '`{ d, wod, scores: [{ who, mine, level, type, result, public, note?, team?, at }], lifts: { <liftId>: [{ who, mine, type, result, public, note?, at }] }, history }`.'
+          description: '`{ d, wod, scores: [{ who, mine, level, type, result, public, rpe?, note?, team?, at }], lifts: { <liftId>: [{ who, mine, type, result, public, rpe?, note?, at }] }, skill: [...], done: { acc, day }, history }`.'
           content:
             application/json:
               schema: { type: object }
@@ -5849,7 +5889,7 @@ paths:
       operationId: clubScoreSave
       summary: 'DRIVEN club programming: log your result'
       description: >-
-        For the WOD, or with `part` a lift's id, for that lift (a lift has no level or team). `result` by the score type the coach chose: time `{ sec }` or `{ capped, reps }`, rounds `{ rounds, reps }`, reps `{ reps }`, completed `{ rounds }`, load `{ kg }`, pct `{ pct, kg? }`, cal `{ cal }`, dist `{ m }`, hold `{ sec }`, points `{ pts }`, or nothing for a WOD that is not scored. `public: false` keeps it between you and the club's coaches; the choice is remembered.
+        For the WOD, or with `part`: a lift's id (no level or team), `skill` (gymnastics / skill, with a level), `acc` (accessory work done) or `day` (the session marked complete; on a recovery day too). `result` by the score type the coach chose: time `{ sec }` or `{ capped, reps }`, rounds `{ rounds, reps }`, reps `{ reps }`, completed `{ rounds }`, load `{ kg }` or the load of each set `{ sets: [kg] }` (the best set is the result), pct `{ pct, kg? }`, cal `{ cal }`, dist `{ m }`, hold `{ sec }`, points `{ pts }`, or nothing for a part that is not scored. `rpe` (1 to 10) and `note` say how it felt. `public: false` keeps it between you and the club's coaches, and the choice is remembered; accessory work and the session are never public.
       requestBody:
         required: true
         content:
@@ -5860,8 +5900,9 @@ paths:
               properties:
                 gym: { type: string }
                 d: { type: string, format: date }
-                part: { type: string, description: "'wod' (the default) or a lift's id" }
+                part: { type: string, description: "'wod' (the default), a lift's id, 'skill', 'acc' or 'day'" }
                 level: { type: string, enum: [rxplus, rx, int, sc] }
+                rpe: { type: integer, minimum: 1, maximum: 10 }
                 result: { type: object }
                 note: { type: string }
                 team: { type: string }
@@ -5905,7 +5946,7 @@ paths:
               properties:
                 gym: { type: string }
                 d: { type: string, format: date }
-                part: { type: string, description: "'wod' (the default) or a lift's id" }
+                part: { type: string, description: "'wod' (the default), a lift's id, 'skill', 'acc' or 'day'" }
       responses:
         '200':
           description: Done.

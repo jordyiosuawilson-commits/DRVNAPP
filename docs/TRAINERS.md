@@ -298,15 +298,22 @@ Routes: `GET /api/chat/threads`, `GET /api/chat?with=&after=`, `POST /api/chat/s
 
 ## Club programming (DRIVEN)
 
-A gym's program and leaderboard (`api/club.js`, `frontend/src/views/Club.jsx`, `ClubEdit.jsx`,
-rules in `frontend/src/lib/wod.js`). A gym's lead and trainers are its **coaches**: they write,
+A gym's program and leaderboard (`api/club.js`; on the phone `frontend/src/views/Today.jsx`,
+`ClubEdit.jsx`, `components/ClubResult.jsx`, rules in `frontend/src/lib/wod.js` and `lib/today.js`). A gym's lead and trainers are its **coaches**: they write,
 change and clear days and see every result. Its current members read the days the coaches let
 them see (published, and no later than tomorrow) and log their own results. Anyone else gets 404,
 and someone who leaves the gym drops off its leaderboards at once.
 
-A day is `{ title, warmup, strength: { lifts: [{ id, ex, name, score, rows: [{ sets, reps, pct }] }],
-note }, wod: { name, benchmark, format, score, scoreNote, min, every, work, rest, rounds, team,
-levels: { rxplus, rx, int, sc } }, accessory, published }`, every part optional but at least one.
+A day is `{ title, warmup, strength: { format, rest, min, every, lifts: [{ id, ex, name, score,
+rows: [{ sets, reps, pct }] }], note }, skill: <piece>, wod: <piece>, accessory, recovery: { text },
+published }`, every part optional but at least one. A piece (the metcon, or gymnastics / skill
+work) is `{ name, benchmark, format, score, scoreNote, note, min, every, work, rest, rounds, team,
+levels: { rxplus, rx, int, sc } }`; `format` is `fortime`, `amrap`, `emom`, `tabata`, `intervals`,
+`chipper`, `onoff` or `other`, and `note` is the coach's (up to 1000 characters). Strength's
+`format` is `build` or `emom` (absent for sets × reps), `rest` the seconds between sets, `min`
+its window and `every` the seconds of an EMOM. A day with `recovery` is a rest day (`{}`) or a
+recovery day (`{ text }`); the editor sends nothing else with it. Today shows the title as the
+day's focus.
 The server checks each field (`cleanDay`) and keeps what fits; a lift keeps its `id` (or gets one)
 so results stay with it when the coach reorders or renames lifts.
 
@@ -327,32 +334,49 @@ The coach picks how each part is scored. The WOD's `score`, and the `result` sha
 | `none` | that it is done | `{ done }` | not ranked |
 
 `scoreNote` (up to 120 characters) tells members what to count. A lift's `score` is `load`, `pct`
-or `reps`, or absent for a lift nobody logs. A result is `{ level, type, result, public, note,
-team }` for the WOD and `{ type, result, public, note }` for a lift (`part` names the lift's id in
-`POST /api/club/score`). One result per person, day and part; logging again replaces it. Each
-result keeps the `type` it was logged as: when the coach changes the scoring after results are in,
-the old ones drop off the leaderboard (they are still in the file) instead of ranking against
-numbers of another kind.
+or `reps` for a lift with its own leaderboard; without one the lift is still logged, as its load,
+but kept to the member and the coaches. A load result may list each set, `{ kg, sets: [kg, ...] }`
+(0 for a missed set), and `kg` is the top set. Every result may carry how it felt: `rpe` (1 to 10)
+and `note`.
+
+`POST /api/club/score` takes a `part`: absent or `wod` for the metcon, `skill` for gymnastics, a
+lift's id, `acc` for accessory work done, or `day` for the session marked complete. A result is
+`{ level, type, result, public, note, rpe, team }` for the metcon and gymnastics (each on its own
+leaderboard) and `{ type, result, public, note, rpe }` for a lift. `acc` and `day` are
+`{ type: 'none', result: { done }, rpe, note }` and never public. One result per person, day and
+part; logging again replaces it. Each result keeps the `type` it was logged as: when the coach
+changes the scoring after results are in, the old ones drop off the leaderboard (they are still in
+the file) instead of ranking against numbers of another kind. `GET /api/club/scores` answers
+`{ scores, lifts, skill, done: { acc, day }, history }`; `done` is only ever your own.
+
+Blocks: a coach sets when block 1 started (`POST /api/club/cycle { gym, start }`, `start` null to
+clear it), and `GET /api/club` gives each club's `cycle`. The phone counts four-week blocks from
+it, the fourth week a deload (`lib/today.js blockWeek`).
 
 What a member sees on the leaderboard is their own result and the ones others made public. A
 coach sees them all, private ones marked with a lock. The member's last choice is kept as their
 default for the club (`prefs.json`). The leaderboard is only for club days: 1:1 training is
 shared through a trainer grant and never ranked.
 
-A benchmark (a WOD marked so) shows the member their earlier results of the same name, from any
-day of the club, and a PR when today's beats all of them. Strength loads are worked out on the
+A benchmark (a metcon marked so) shows the member their earlier results of the same name, from any
+day of the club, and a PB when today's beats all of them. Strength loads are worked out on the
 phone from the member's own best estimated 1RM (`lib/onerm.js`) and never sent to the server.
 
 The WOD timer (`views/WodTimer.jsx`, rules in `lib/wod-timer.js`) runs on the phone alone: a
 clock built from the WOD's format and numbers, worked out from when it started (so a phone that
 slept wakes up where the clock is), with a 10 second get ready, beeps at each change and the
-screen kept on. It hands its time or rounds to the result sheet through the route's state;
+screen kept on. It hands its time or rounds, and which piece it ran (`part`), back to that
+piece's card on Today through the route's state;
 nothing about a run is stored on the server. On its own (Tools) it remembers the last clock set
 up, in `localStorage` (`driven_wod_timer`).
 
 Budgets: `club.read` 1200 and `club.write` 300 an hour. Routes: `GET /api/club`,
-`GET /api/club/days`, `POST /api/club/day`, `GET /api/club/scores`, `POST /api/club/score`,
-`POST /api/club/score/delete` (openapi.yaml).
+`GET /api/club/days`, `POST /api/club/day`, `POST /api/club/cycle`, `GET /api/club/scores`,
+`POST /api/club/score`, `POST /api/club/score/delete` (openapi.yaml).
+
+The trial build (`VITE_DEMO=1`) has no server, so `lib/club-api.js` answers from
+`lib/club-demo.js` instead: a sample club with a four-week DRIVEN program, four made-up athletes
+and their results, kept in that browser's `localStorage` (`driven_demo_club_v1`).
 
 ## Storage
 
@@ -373,9 +397,9 @@ A grant whose trainer left the gym carries `offerUntil`; a private grant made fr
 `undo` (30 days). All three are in "Download my sharing record" and go with the account.
 
 `DATA_DIR/club/<gymId>/` holds a club: `program.json` (the days by date, with who saved each and
-when), `scores-YYYY-MM.json` (WOD results by day and person), `lifts-YYYY-MM.json` (lift results
-by day, lift and person) and `prefs.json` (each member's public or
-private default). A deleted account takes its results and choice with it.
+when, and `cycle`, when block 1 started), `scores-YYYY-MM.json` (metcon results by day and
+person), `lifts-YYYY-MM.json` (every other part by day, part and person: lifts by id, `skill`,
+`acc` and `day`) and `prefs.json` (each member's public or private default). A deleted account takes its results and choice with it.
 
 `DATA_DIR/chat/<memberId>--<coachId>.json` holds one conversation: the newest 2000 messages
 `{ id, from, text, at, ref? }` and when each of the two last read it. A deleted account takes its

@@ -48,6 +48,9 @@ describe('results', () => {
     expect(resultFrom('rounds', { rounds: '7', reps: '12' })).toEqual({ rounds: 7, reps: 12 })
     expect(resultFrom('rounds', { rounds: '', reps: '' })).toBeNull()
     expect(resultFrom('load', { kg: '102,5' })).toEqual({ kg: 102.5 })
+    // The load of each set: the best is the result, a missed set is a 0, a set left empty is not one.
+    expect(resultFrom('load', { sets: ['100', '102,5', '105', '0', ''] })).toEqual({ kg: 105, sets: [100, 102.5, 105, 0] })
+    expect(resultFrom('load', { sets: ['', '0'] })).toBeNull()
     expect(resultFrom('reps', { reps: '0' })).toBeNull()
     expect(resultFrom('none', {})).toEqual({ done: true })
   })
@@ -162,5 +165,12 @@ describe('days', () => {
     expect(editable({ strength: { lifts: [{ id: 'lsq', ex: '0043', rows: [] }, { ex: '0025', rows: [] }] } }).strength.lifts.map(l => l.id)).toEqual(['lsq', expect.stringMatching(/^l[0-9a-f]{8}$/)])
     expect(day.wod.levels).toEqual({ rx: 'Burpees' })
     expect(editable(null)).toEqual(blankDay())
+    // Gymnastics as its own piece, the strength format, and a recovery day as a switch with its line.
+    const g = editable({ skill: { format: 'emom', every: 120, levels: { rx: 'C2B' } }, strength: { format: 'build', min: 15, lifts: [] }, recovery: { text: 'Zone 2' } })
+    expect(g.skill).toMatchObject({ format: 'emom', every: 120, levels: { rxplus: '', rx: 'C2B', int: '', sc: '' } })
+    expect(g.strength).toMatchObject({ format: 'build', min: 15, rest: null })
+    expect(g.recovery).toEqual({ on: true, text: 'Zone 2' })
+    expect(editable({ recovery: {} }).recovery).toEqual({ on: true, text: '' })
+    expect(editable({ warmup: 'Jog' }).recovery).toEqual({ on: false, text: '' })
   })
 })

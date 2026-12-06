@@ -12,6 +12,7 @@ import { withWatchForm } from './lib/daily-form.js'
 import { accentValue, applyAccent } from './lib/accent.js'
 import { seasonAccent } from './lib/seasonal.js'
 import { setLang, useLang, baseLang, t } from './lib/i18n.js'
+import { clubOn, getClubs, wasInClub } from './lib/club-api.js'
 import { effectiveLang } from './lib/default-lang.js'
 import { setPlayOnSilent, setVibrate, setAlarmBuzzer, setNativeBuzzer } from './lib/sound.js'
 import { setKnownBands } from './lib/bands.js'
@@ -111,9 +112,33 @@ const Trainer = lazyView(() => import('./views/Trainer.jsx'))
 // DRIVEN: messages between a coach and each client they train (views/Chat.jsx).
 const Chat = lazyView(() => import('./views/Chat.jsx'))
 // DRIVEN: club programming, the day and the coach's editor (views/Club.jsx, views/ClubEdit.jsx).
-const Club = lazyView(() => import('./views/Club.jsx'))
+const Today = lazyView(() => import('./views/Today.jsx'))
 const ClubEdit = lazyView(() => import('./views/ClubEdit.jsx'))
 const WodTimer = lazyView(() => import('./views/WodTimer.jsx'))
+
+// DRIVEN: Home is the club's day (views/Today.jsx) for an athlete in a club, the general gym Home
+// otherwise; that one is always at /me. Whether you were in a club last time decides at once
+// which to show while the clubs are asked for.
+function HomeRoute() {
+  const user = useStore(s => s.user)
+  const config = useStore(s => s.config)
+  const on = clubOn(config, user)
+  const [clubs, setClubs] = useState(null)
+  useEffect(() => {
+    if (!on) { setClubs(null); return }
+    let live = true
+    getClubs(isoOf(new Date())).then(r => { if (live) setClubs(r.clubs || []) }).catch(() => { if (live) setClubs([]) })
+    return () => { live = false }
+  }, [on])
+  if (!on) return <Home />
+  if (!clubs) return wasInClub() ? <p className="muted small tr-pad">{t('Loading…')}</p> : <Home />
+  return clubs.length ? <Today clubs={clubs} /> : <Home />
+}
+/** The old address of the club's day: Today has it now. */
+function ClubRedirect() {
+  const loc = useLocation()
+  return <Navigate to={'/home' + loc.search} replace state={loc.state} />
+}
 // The tabs and screens past Home (Stats, History, the Library, Settings, ...) as well: a start
 // only needs Home, and these are fetched right behind it the same way.
 const CheckIn = lazyView(() => import('./views/CheckIn.jsx'))
@@ -415,7 +440,8 @@ function Shell() {
 
   const view = l => (!authed ? <Login /> : needsMobileOnboarding ? <MobileOnboarding /> : permSteps ? <PermissionSteps /> : (
     <Routes location={l}>
-      <Route path="/home" element={<Home />} />
+      <Route path="/home" element={<HomeRoute />} />
+      <Route path="/me" element={<Home />} />
       {/* A module switched off (Settings → Modules, lib/modules.js) takes its screens with it: the
           route falls through to the catch-all redirect below. The data stays where it is. */}
       {isOn(S, 'checkin') && <Route path="/checkin" element={<CheckIn />} />}
@@ -455,8 +481,8 @@ function Shell() {
       {user && <Route path="/trainer/m/:id" element={<Trainer />} />}
       {user && <Route path="/chat" element={<Chat />} />}
       {user && <Route path="/chat/:id" element={<Chat />} />}
-      {user && <Route path="/club" element={<Club />} />}
-      {user && <Route path="/club/edit/:d" element={<ClubEdit />} />}
+      <Route path="/club" element={<ClubRedirect />} />
+      {(user || DEMO) && <Route path="/club/edit/:d" element={<ClubEdit />} />}
       <Route path="/timer" element={<WodTimer />} />
       <Route path="*" element={<Navigate to="/home" replace />} />
     </Routes>

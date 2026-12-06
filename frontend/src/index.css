@@ -4294,7 +4294,11 @@ button.dm-ref:active{opacity:.7}
 .club-lift-score .club-lb{margin-top:8px}
 .club-hist{display:flex;align-items:center;gap:6px;font-size:var(--fs-footnote);color:var(--label-2);margin:10px 0 0}
 .club-hist .icn{color:var(--yellow)}
-.club-mine{display:flex;align-items:center;gap:8px;margin-top:12px;padding:10px 12px;border-radius:12px;background:var(--surface-2);font-variant-numeric:tabular-nums}
+.club-mine{margin-top:12px;padding:10px 12px;border-radius:12px;background:var(--surface-2);font-variant-numeric:tabular-nums}
+.club-mine-r{display:flex;align-items:center;gap:8px}
+.club-mine-sets{font-size:var(--fs-footnote);color:var(--label-2);margin-top:4px}
+.club-mine-note{font-size:var(--fs-footnote);color:var(--label-2);margin-top:4px;font-style:italic;overflow-wrap:anywhere}
+.club-mine-rpe{font-size:var(--fs-caption);font-weight:700;color:var(--label-2);border:1px solid var(--sep);border-radius:99px;padding:1px 7px}
 .club-mine b{font-size:var(--fs-body)}
 .club-mine .grow{flex:1}
 .club-pr{font-size:var(--fs-caption);font-weight:800;color:var(--on-acc);background:var(--acc);border-radius:99px;padding:1px 8px}
@@ -4320,6 +4324,20 @@ button.dm-ref:active{opacity:.7}
 .club-log h3{margin:0}
 .club-log .lrow{padding-inline:0}
 .club-in2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+/* The RPE slider (components/ClubResult.jsx): dim until it is touched. */
+.club-rpe-h{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:var(--fs-subhead)}
+.club-rpe-h span{font-weight:700}
+.club-rpe-h b{font-variant-numeric:tabular-nums}
+.club-rpe input{width:100%;margin:8px 0 0;accent-color:var(--acc);min-height:32px}
+.club-rpe.unset input{opacity:.45}
+.club-rpe.unset b{color:var(--label-2);font-weight:400;font-size:var(--fs-footnote)}
+/* The load of every set. */
+.club-sets{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px}
+.club-set{display:flex;flex-direction:column;gap:4px;min-width:0}
+.club-set span{font-size:var(--fs-caption);font-weight:700;color:var(--label-2)}
+.club-set i{font-style:normal;font-weight:400}
+.club-sets .club-hint{grid-column:1/-1;margin:0}
+.club-log-acts{display:flex;flex-direction:column;gap:6px}
 .clubed-pad{padding:10px 14px}
 .clubed-pad .field{width:100%}
 .clubed-lift{padding:10px 14px;border-bottom:var(--hair) solid var(--sep)}
@@ -4374,6 +4392,89 @@ button.dm-ref:active{opacity:.7}
 .wt-acts.wt-acts-end .btn{min-height:0;font-size:inherit}
 .wt-go{margin-top:auto;padding-top:12px;display:flex;flex-direction:column}
 .wt-setup .wt-wod{max-height:none}
+
+/* DRIVEN Today (views/Today.jsx): the club's day on one screen. Big, bold and high contrast, to be
+   read from the floor between rounds: each piece a card with its colour on the edge (strength red,
+   gymnastics blue, the metcon orange, recovery green), its format chip and its clock, the
+   movements large, the coach's notes set apart. */
+.td-hdr{margin:2px 0 14px}
+.td-top{display:flex;align-items:center;gap:4px;min-height:36px}
+.td-top .grow,.td-card-h .grow,.td-board-t .grow{flex:1}
+.td-club{font-size:var(--fs-footnote);font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--label-2)}
+.td-when{display:flex;align-items:center;gap:4px;margin-top:4px}
+.td-date{flex:1;min-width:0;text-align:center}
+.td-dayname{display:block;font-size:var(--fs-subhead);font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--label-2)}
+.td-dayname.now{color:var(--acc)}
+.td-date h1{font-size:var(--fs-large);font-weight:800;line-height:1.05;letter-spacing:-.02em;margin:2px 0 0}
+.td-step{flex:none}
+.td-block,.td-focus,.td-back{display:block;text-align:center}
+.td-block{width:max-content;margin:12px auto 0;font-size:var(--fs-footnote);font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--acc-ink);background:var(--acc-soft);border-radius:99px;padding:5px 12px}
+.td-block.td-deload{color:var(--green);background:rgba(48,209,88,.16);background:color-mix(in srgb,var(--green) 16%,transparent)}
+.td-focus{font-size:var(--fs-title3);font-weight:700;margin:10px 0 0;line-height:1.25}
+.td-back{margin:8px auto 0;border:0;background:none;color:var(--acc-ink);font:inherit;font-size:var(--fs-footnote);font-weight:600;padding:4px 8px;cursor:pointer}
+.td-hdr .club-draft{display:block;text-align:center;margin-top:8px}
+.td-scale{position:sticky;top:calc(var(--sat) + var(--conn));z-index:20;margin:0 calc(-1 * var(--pad)) 12px;padding:6px var(--pad) 8px;
+  background:var(--bg);background:color-mix(in srgb,var(--bg) 94%,transparent);-webkit-backdrop-filter:saturate(180%) blur(10px);backdrop-filter:saturate(180%) blur(10px)}
+/* The scaling toggle: big enough for a thumb, the level you train at in the brand red. */
+.td-scale .seg button{min-height:40px;font-size:var(--fs-callout);font-weight:700;letter-spacing:.04em}
+:root .td-scale .seg-sel,:root:not([data-theme="light"]) .td-scale .seg-sel{background:var(--acc)}
+.td-scale .seg button.on{color:var(--on-acc)}
+.td-card{--td-k:var(--label-3);background:var(--surface);border-radius:var(--r-card);padding:16px;margin-bottom:12px;border-inline-start:4px solid var(--td-k)}
+.td-card.td-strength{--td-k:var(--acc)}
+.td-card.td-skill{--td-k:var(--blue)}
+.td-card.td-wod{--td-k:var(--orange)}
+.td-card.td-acc{--td-k:var(--purple)}
+.td-card.td-recovery{--td-k:var(--green)}
+.td-card-h{display:flex;align-items:center;gap:8px;min-height:26px}
+.td-label{font-size:var(--fs-footnote);font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--td-k)}
+.td-card.td-warmup .td-label{color:var(--label-2)}
+.td-chip{font-size:var(--fs-caption);font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--label);background:var(--surface-3);border-radius:6px;padding:3px 8px;white-space:nowrap}
+.td-tick{flex:none;width:26px;height:26px;border-radius:50%;background:var(--green);color:#000;display:grid;place-items:center;font-size:15px}
+.td-meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.td-meta span{font-size:var(--fs-subhead);font-weight:700;font-variant-numeric:tabular-nums;border:1px solid var(--sep);border-radius:8px;padding:4px 10px}
+.td-name{display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:var(--fs-title2);font-weight:800;margin:12px 0 0}
+.td-bm{font-size:var(--fs-caption);font-weight:700;color:var(--yellow);border:1px solid currentColor;border-radius:99px;padding:1px 8px}
+.td-moves{margin-top:12px}
+.td-moves p{margin:0;font-size:var(--fs-title3);font-weight:600;line-height:1.35;overflow-wrap:anywhere}
+.td-moves p+p{margin-top:5px}
+.td-warmup .td-moves p,.td-acc .td-moves p{font-size:var(--fs-body);font-weight:500}
+.td-fallback{font-size:var(--fs-footnote);font-weight:600;color:var(--orange);margin:10px 0 0}
+.td-score,.td-hist{display:flex;align-items:flex-start;gap:6px;font-size:var(--fs-footnote);color:var(--label-2);margin:12px 0 0;line-height:1.35}
+.td-score .icn{flex:none;margin-top:1px;color:var(--acc-ink)}
+.td-hist .icn{flex:none;color:var(--yellow)}
+.td-note{margin-top:12px;padding:10px 12px;border-radius:12px;background:var(--surface-2);border-inline-start:3px solid var(--acc)}
+.td-note-h{display:flex;align-items:center;gap:6px;font-size:var(--fs-caption);font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--acc-ink)}
+.td-note p{margin:4px 0 0;font-size:var(--fs-subhead);line-height:1.4;white-space:pre-wrap;overflow-wrap:anywhere}
+.td-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.td-acts .btn{flex:1 1 140px}
+.td-lift{padding:12px 0;border-bottom:var(--hair) solid var(--sep)}
+.td-lift:last-of-type{border-bottom:0}
+.td-lift-h{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.td-lift-h b{font-size:var(--fs-title3);font-weight:800}
+.td-1rm{font-size:var(--fs-footnote);color:var(--label-2);font-variant-numeric:tabular-nums;white-space:nowrap}
+.td-row{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-top:6px;font-variant-numeric:tabular-nums}
+.td-row span{font-size:var(--fs-title3);font-weight:600}
+.td-row b{font-size:var(--fs-title2);font-weight:800;color:var(--acc-ink);white-space:nowrap}
+.td-hint{font-size:var(--fs-footnote);color:var(--label-2);margin:8px 0 0;line-height:1.35}
+.td-log{display:flex;flex-direction:column;gap:10px;margin-top:12px;padding:12px;border-radius:14px;background:var(--surface-2)}
+.td-log .lrow{padding-inline:0}
+.td-board{margin-top:12px}
+.td-board-t{width:100%;display:flex;align-items:center;gap:8px;border:0;border-top:var(--hair) solid var(--sep);background:none;color:var(--label);font:inherit;font-weight:700;padding:10px 0 6px;cursor:pointer}
+.td-board-t>.icn:first-child{color:var(--yellow)}
+.td-board-n{font-size:var(--fs-caption);font-weight:700;color:var(--label-2);background:var(--surface-3);border-radius:99px;padding:1px 7px}
+.td-board-peek{margin:0;font-size:var(--fs-footnote);color:var(--label-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.td-board .club-lb{margin-top:4px;border-top:0;padding-top:0}
+.td-rest{margin:12px 0 0;font-size:var(--fs-body);color:var(--label-2)}
+/* The bar that stays above the tab bar: what is logged, and the session complete. */
+.td-bar{position:sticky;bottom:calc(64px + var(--sab));z-index:30;display:flex;align-items:center;gap:12px;margin:16px calc(-1 * var(--pad)) 0;padding:10px var(--pad);
+  background:var(--bg-el);background:color-mix(in srgb,var(--bg-el) 94%,transparent);-webkit-backdrop-filter:saturate(180%) blur(10px);backdrop-filter:saturate(180%) blur(10px);border-top:var(--hair) solid var(--sep-op)}
+.td-prog{flex:1;min-width:0}
+.td-prog-t{font-size:var(--fs-footnote);color:var(--label-2)}
+.td-prog-t b{font-size:var(--fs-title3);font-weight:800;color:var(--label);font-variant-numeric:tabular-nums}
+.td-prog-bar{height:6px;border-radius:99px;background:var(--surface-3);margin-top:6px;overflow:hidden}
+.td-prog-bar i{display:block;height:100%;background:var(--acc);border-radius:inherit;transition:width .3s}
+.td-bar-done .td-prog-bar i{background:var(--green)}
+.td-bar .btn.td-bar-btn{flex:none;width:auto;padding-inline:18px}
 .clubed-ask{font-size:var(--fs-footnote);color:var(--label-2);margin:0;padding:2px 16px 8px;line-height:1.35}
 .clubed-lift .clubed-ask{padding-inline:0}
 .clubed-lift .lrow{padding-inline:0}
@@ -5058,6 +5159,10 @@ button.dm-ref:active{opacity:.7}
      darker pill so its white text no longer depends on what the picture shows behind it. */
   .exmedia .gifhint,.exmedia .giftoggle,.mback{-webkit-backdrop-filter:none;backdrop-filter:none}
   .exmedia .gifhint,.exmedia .giftoggle{background:rgba(0,0,0,.8)}
+  /* Today's scaling toggle and session bar: solid. */
+  .td-scale,.td-bar{-webkit-backdrop-filter:none;backdrop-filter:none}
+  .td-scale{background:var(--bg)}
+  .td-bar{background:var(--bg-el)}
 }
 
 /* #1037: the language on the first screen (components/LanguageChip.jsx), top corner, clear of the

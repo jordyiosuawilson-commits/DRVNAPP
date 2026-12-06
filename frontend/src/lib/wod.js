@@ -11,7 +11,9 @@ import { t, tn } from './i18n.js'
 
 export const LEVELS = ['rxplus', 'rx', 'int', 'sc']
 export const LEVEL_LABEL = { rxplus: 'Rx+', rx: 'Rx', int: 'Int', sc: 'Sc' }
-export const FORMATS = ['fortime', 'amrap', 'emom', 'tabata', 'intervals', 'other']
+export const FORMATS = ['fortime', 'amrap', 'emom', 'tabata', 'intervals', 'chipper', 'onoff', 'other']
+/** How strength is done (api/club.js STRENGTH_FORMATS). */
+export const STRENGTH_FORMATS = ['sets', 'build', 'emom']
 /** How a result is given, the coach's choice (api/club.js SCORE_TYPES, the same list). */
 export const SCORE_TYPES = ['time', 'rounds', 'reps', 'completed', 'load', 'pct', 'cal', 'dist', 'hold', 'points', 'none']
 /** What a strength lift can be scored by ('none' is not scoring it). */
@@ -19,8 +21,10 @@ export const LIFT_SCORES = ['none', 'load', 'pct', 'reps']
 export const TEAM_MAX = 6
 
 export const formatLabel = f => ({
-  fortime: t('For Time'), amrap: 'AMRAP', emom: 'EMOM', tabata: 'Tabata', intervals: t('Intervals'), other: t('Workout'),
+  fortime: t('For Time'), amrap: 'AMRAP', emom: 'EMOM', tabata: 'Tabata', intervals: t('Intervals'), chipper: t('Chipper'), onoff: t('On/Off'), other: t('Workout'),
 }[f] || t('Workout'))
+
+export const strengthFormatLabel = f => ({ build: t('Build to heavy'), emom: 'EMOM' }[f] || t('Sets × Reps'))
 
 export const scoreTypeLabel = s => ({
   time: t('Time (fastest wins)'), rounds: t('Rounds + reps'), reps: t('Total reps'), completed: t('Rounds or minutes completed'),
@@ -44,7 +48,7 @@ export const scoreAsk = s => ({
 }[s] || '')
 
 /** The score type a format usually has, for a new WOD. */
-export const defaultScoreFor = f => ({ fortime: 'time', amrap: 'rounds', emom: 'completed', tabata: 'reps', intervals: 'none' }[f] || 'none')
+export const defaultScoreFor = f => ({ fortime: 'time', chipper: 'time', amrap: 'rounds', emom: 'completed', tabata: 'reps', intervals: 'none', onoff: 'none' }[f] || 'none')
 
 const plain = n => String(Math.round(n * 100) / 100)
 
@@ -76,7 +80,8 @@ export function formatLine(wod) {
   const parts = []
   const name = formatLabel(wod.format)
   switch (wod.format) {
-    case 'fortime': parts.push(wod.min ? t('{0} · {1} cap', name, minText(wod.min)) : name); break
+    case 'fortime':
+    case 'chipper': parts.push(wod.min ? t('{0} · {1} cap', name, minText(wod.min)) : name); break
     case 'amrap': parts.push(wod.min ? `${name} ${minText(wod.min)}` : name); break
     case 'emom':
       parts.push(wod.every && wod.every !== 60
@@ -85,6 +90,7 @@ export function formatLine(wod) {
       break
     case 'tabata':
     case 'intervals':
+    case 'onoff':
       parts.push(wod.work
         ? t('{0} {1} × {2} on, {3} off', name, wod.rounds || (wod.format === 'tabata' ? 8 : 1), wod.work >= 60 ? mmss(wod.work) : t('{0} s', wod.work), (wod.rest ?? 0) >= 60 ? mmss(wod.rest) : t('{0} s', wod.rest ?? 0))
         : name)
@@ -197,7 +203,16 @@ export function resultFrom(type, f, { oneRM } = {}) {
       return rounds > 0 || reps > 0 ? { rounds, reps } : null
     }
     case 'completed': { const rounds = count(f.rounds); return rounds ? { rounds } : null }
-    case 'load': { const kg = amount(f.kg); return kg ? { kg } : null }
+    case 'load': {
+      // The load of each set when it was typed per set (0 for a missed one): the best is the result.
+      if (Array.isArray(f.sets) && f.sets.length) {
+        const sets = f.sets.map(v => { const n = Number(String(v ?? '').trim().replace(',', '.')); return String(v ?? '').trim() !== '' && n >= 0 ? Math.round(n * 100) / 100 : null }).filter(n => n != null)
+        const top = sets.length ? Math.max(...sets) : 0
+        return top > 0 ? { kg: top, sets } : null
+      }
+      const kg = amount(f.kg)
+      return kg ? { kg } : null
+    }
     case 'pct': {
       const kg = amount(f.kg)
       if (oneRM > 0 && kg) return { pct: Math.round(kg / oneRM * 1000) / 10, kg }
@@ -228,11 +243,17 @@ export function addDays(iso, n) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
+/** An empty piece (the metcon, or gymnastics / skill work) for the editor. */
+export const blankPiece = (format = 'fortime') => ({
+  name: '', benchmark: false, format, score: defaultScoreFor(format), scoreNote: '', min: null, team: 1, note: '',
+  levels: { rxplus: '', rx: '', int: '', sc: '' },
+})
+
 /** An empty day for the editor. */
 export const blankDay = () => ({
-  title: '', warmup: '', strength: { lifts: [], note: '' },
-  wod: { name: '', benchmark: false, format: 'fortime', score: 'time', scoreNote: '', min: null, team: 1, levels: { rxplus: '', rx: '', int: '', sc: '' } },
-  accessory: '', published: true,
+  title: '', warmup: '', strength: { lifts: [], note: '', format: 'sets', rest: null, min: null, every: null },
+  skill: blankPiece('emom'), wod: blankPiece('fortime'),
+  accessory: '', recovery: { on: false, text: '' }, published: true,
 })
 
 /** A new lift's id: it keeps the lift's results with it when lifts are moved or removed. */
@@ -242,9 +263,11 @@ export const newLiftId = () => 'l' + Array.from({ length: 8 }, () => Math.floor(
 export function editable(day) {
   const b = blankDay()
   if (!day) return b
+  const piece = (bp, p) => ({ ...bp, ...(p || {}), levels: { ...bp.levels, ...(p?.levels || {}) } })
   return {
     ...b, ...day,
     strength: { ...b.strength, ...(day.strength || {}), lifts: (day.strength?.lifts || []).map(l => ({ ...l, id: l.id || newLiftId(), rows: (l.rows || []).map(r => ({ ...r })) })) },
-    wod: { ...b.wod, ...(day.wod || {}), levels: { ...b.wod.levels, ...(day.wod?.levels || {}) } },
+    skill: piece(b.skill, day.skill), wod: piece(b.wod, day.wod),
+    recovery: { on: !!day.recovery, text: day.recovery?.text || '' },
   }
 }

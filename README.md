@@ -61,31 +61,55 @@ The club is a gym on your server: make it once in Settings, Admin, Gyms (call it
 Club" and add yourself as its lead), then share its join code from the Trainer screen. Members
 enter it in Settings, Trainer & gym. Then:
 
-- **You program the day** (Home card, or Club and "Program this day"): warm-up; strength as lifts
-  at sets × reps @ % of 1RM; the WOD (For Time with a cap, AMRAP, EMOM, Tabata, intervals or other,
-  alone, in pairs or teams of up to 6), written at Rx+, Rx, Int and Sc, and marked as a benchmark
-  if it is one; accessory and skill work. Save it as a draft, or let members see it (from the day
-  before). "Start from another day" copies a day in.
-- **You choose what members log**: for the WOD, their time (or reps when the cap stops them),
-  rounds + reps, total reps, rounds or minutes completed (an EMOM), weight lifted, percent of 1RM,
-  calories, distance, longest time (a hold), points, or nothing; a line like "total calories, all
-  5 rounds" says exactly what to count. Each lift can be logged too, as the weight, percent of 1RM
-  or total reps, on its own leaderboard. A member who types a weight against a percent lift sees
-  the percent of their own 1RM worked out for them.
-- **Members see their own numbers**: each lift shows the load from their own best estimated 1RM,
-  rounded to 2.5 kg, and "Start the strength" opens it as a workout with those weights.
-- **Results and the leaderboard**: a member logs their result at a level. Every Rx+ ranks above
-  every Rx, then Int, then Sc; For Time ranks the fastest, then everyone the cap stopped by reps.
-  A benchmark shows their best earlier try and a PR when they beat it.
-- **The WOD timer**: "Start the clock" on the day's WOD sets it the way you wrote it: For Time
-  counting up to the cap, AMRAP counting down with a round counter, EMOM rounds, Tabata and
-  intervals with work and rest. A 10 second get ready, 3-2-1 beeps, the screen kept on, and when
-  it ends, "Log your result" opens with the time or rounds already filled in. It is also in Tools
-  (and the stopwatch on the club screen) for any workout.
+- **Today is the home screen** for everyone in a club: the date, "Block 2 · Week 3" (blocks of
+  four weeks, the fourth a deload, counted from when you say block 1 started), the day's focus,
+  then one card per piece in the order it is trained: Warm-up, Strength, Gymnastics / skill,
+  Metcon, Accessories & cool-down. Only the pieces you wrote show. Each card has its format chip
+  (AMRAP, EMOM, E2MOM, For Time, Chipper, Tabata, Intervals, On/Off, Sets × Reps, Build to heavy),
+  its cap, length, work and rest, the movements exactly as you wrote them, and your coach notes.
+  Arrows (or the dates in the address) step through the days; the training log and stats are
+  under "My training".
+- **RX, Int or Scaled in one tap**: a toggle at the top switches every piece of the day in
+  place, and says so when a piece was only written at another level.
+- **Strength at their own loads**: each % of 1RM is worked out in kg from the athlete's own best
+  estimated 1RM, rounded to 2.5 kg. Logging asks for the weight of every set, filled in with
+  those targets, and "Start as a workout" opens it with the weights in.
+- **Results inside the card**: the metcon and gymnastics ask for exactly the score you chose,
+  with an RPE slider (1 to 10) and "How did it feel?". Accessory work is "Mark done". A bar at
+  the bottom counts the pieces logged ("2/4 logged") and "Mark session complete" asks how the
+  whole session felt.
+- **Rest and recovery days** show one simple card: your line ("Zone 2 run 30-45 min") or "No
+  training today".
+- **You program the day** ("Edit this day" on Today, or "Program this day" on an empty one): the
+  focus; a rest or recovery day; warm-up; strength as sets × reps, building to heavy or on the
+  minute, with the rest between sets and lifts at sets × reps @ % of 1RM; gymnastics or skill
+  work and the metcon (For Time with a cap, Chipper, AMRAP, EMOM or E2MOM, Tabata, intervals,
+  On/Off or other, alone, in pairs or teams of up to 6), each written at Rx+, Rx, Int and Sc, with
+  coach notes, and the metcon marked as a benchmark if it is one; accessories and cool-down. Save
+  it as a draft, or let members see it (from the day before). "Start from another day" copies a
+  day in. The same screen sets when block 1 started.
+- **You choose what members log**: for the metcon or gymnastics, their time (or reps when the
+  cap stops them), rounds + reps, total reps, rounds or minutes completed (an EMOM), weight
+  lifted, percent of 1RM, calories, distance, longest time (a hold), points, or nothing; a line
+  like "total calories, all 5 rounds" says exactly what to count. A lift is logged set by set,
+  kept between the athlete and you, or scored as the weight, percent of 1RM or total reps on its
+  own leaderboard.
+- **Results and the leaderboard**: folded under each piece with the top three showing. Every Rx+
+  ranks above every Rx, then Int, then Sc; For Time ranks the fastest, then everyone the cap
+  stopped by reps. A benchmark shows their best earlier try and a PB badge when they beat it.
+- **The WOD timer**: "Start timer" on the metcon, gymnastics or an EMOM strength piece sets the
+  clock the way you wrote it: For Time and Chipper counting up to the cap, AMRAP counting down
+  with a round counter, EMOM rounds, Tabata, intervals and On/Off with work and rest. A 10 second
+  get ready, 3-2-1 beeps, the screen kept on, and when it ends the result opens in its card with
+  the time or rounds already filled in. It is also in Tools for any workout.
 - **Public or private, their choice**: a result is on the club's leaderboard only if the member
   leaves "Show it on the leaderboard" on, and the app remembers their choice. A private result is
   seen by them and the club's coaches only. 1:1 clients are never on a leaderboard: their
   training is shared with you alone, as in the section above.
+
+The trial link has a sample DRIVEN week in it (the club is you, as its coach, and four made-up
+athletes), so Today, the editor, the leaderboards and the timer can be tried without a server.
+What you change there stays in that browser.
 
 How it works underneath: [docs/TRAINERS.md](docs/TRAINERS.md#club-programming-driven).
 
